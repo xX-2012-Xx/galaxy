@@ -286,7 +286,7 @@ server/
 ## Проверки
 
 ```powershell
-node server/tests/run.js                # 26 тестов: RNG, мир, снапшот, детерминизм, 100 дней, предыстория, песочницы, кризисы, войны, CLI
+node server/tests/run.js                # 29 тестов: RNG, мир, снапшот, детерминизм, 100 дней, предыстория, песочницы, кризисы, фронтир, войны, CLI
 node server/bench/bench.js              # бенчмарк живого движка + проверка бюджетов
 node server/bench/prehistory.js --seeds=50 --preset=all   # метрики предыстории на 300 сидах
 node server/bench/live.js --seeds=5 --days=1000           # живой прогон миров из предыстории
@@ -301,7 +301,7 @@ npm run coverage                        # покрытие тестами + по
 `NODE_V8_COVERAGE`: строки и функции production-файлов (тесты исключены).
 Порог: общий уровень строк ≥ 70%, каждая группа (`server/`, `js/`) не ниже
 своего baseline из `coverage-baseline.json` минус 1 п.п. Текущий baseline:
-сервер 91.3% строк, клиент 76.1%, всего 82.3% (функции 53.6%). После
+сервер 91.5% строк, клиент 76.1%, всего 82.4% (функции 53.1%). После
 осознанного роста покрытия baseline обновляется командой
 `node server/bench/coverage.js --update-baseline`.
 

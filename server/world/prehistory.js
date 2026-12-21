@@ -1546,7 +1546,8 @@ function generateSandbox(opts) {
 /** Несколько независимых мини-песочниц (prefix-1 … prefix-N). */
 function generateSandboxSet(opts) {
   const o = opts || {};
-  const count = Math.max(1, Math.round(o.count || 4));
+  const rawCount = o.count == null ? 4 : Number(o.count);
+  const count = Math.max(1, Math.round(Number.isFinite(rawCount) ? rawCount : 4));
   const prefix = o.seedPrefix || 'sandbox';
   const out = [];
   for (let i = 1; i <= count; i++) {

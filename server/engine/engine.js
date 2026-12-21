@@ -8,7 +8,7 @@
 'use strict';
 
 const CONST = require('../world/const.js');
-const { createWorld } = require('../world/world.js');
+const { createWorld, validateWorld } = require('../world/world.js');
 const { createContext } = require('../world/context.js');
 const { simulateMacro } = require('../world/simulate.js');
 const { describeWorld } = require('../world/describe.js');
@@ -53,7 +53,13 @@ class Engine {
 
   /** Восстановить движок из снапшота (JSON-строка или объект). */
   static restore(snapshot, opts) {
-    const world = typeof snapshot === 'string' ? serialize.parse(snapshot) : serialize.clone(snapshot);
+    let world;
+    try {
+      world = typeof snapshot === 'string' ? serialize.parse(snapshot) : serialize.clone(snapshot);
+    } catch (err) {
+      throw new Error('Снапшот повреждён: некорректный JSON (' + err.message + ')');
+    }
+    validateWorld(world);
     const ctx = createContext(world);
     return new Engine(world, ctx, opts);
   }

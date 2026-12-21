@@ -12,6 +12,7 @@
 
 const events = require('./events.js');
 const diplomacy = require('./diplomacy.js');
+const contextMod = require('./context.js');
 const { rngFor } = require('../engine/rng.js');
 
 const clamp = diplomacy.clamp;
@@ -82,6 +83,7 @@ function makePeace(ctx, world, war) {
     }
     if (ceded) {
       winner.provinces.push(ceded);
+      contextMod.setFrontierOwner(world, ceded.planetId, winner.id);
       loser.stability = clamp(loser.stability - 0.08, 0, 1);
       loser.legitimacy = clamp(loser.legitimacy - 0.07, 0, 1);
       winner.stability = clamp(winner.stability + 0.04, 0, 1);

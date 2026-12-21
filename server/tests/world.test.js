@@ -32,3 +32,15 @@ test('world: создание из сида, состав держав, дете
   assert.strictEqual(desc.topPolities.length, 6);
   assert.strictEqual(desc.day, 0);
 });
+
+test('world: некорректные числовые опции не ломают мир (NaN → значения по умолчанию)', () => {
+  const e = Engine.create({ seed: 'test-world-nan', polities: NaN, frontier: NaN, startingTier: NaN, startingPop: NaN });
+  assert.strictEqual(e.world.polities.length, 16);
+  assert.strictEqual(e.world.frontier.length, 140);
+  for (const p of e.world.polities) {
+    assert.ok(Number.isFinite(p.provinces[0].pop) && p.provinces[0].pop > 0);
+    assert.ok(p.provinces[0].pop === p.provinces[0].pop);
+  }
+  const zero = Engine.create({ seed: 'test-world-0', polities: 8, frontier: 0 });
+  assert.strictEqual(zero.world.frontier.length, 0);
+});

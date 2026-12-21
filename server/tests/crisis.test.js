@@ -111,3 +111,50 @@ test('wars: объявление войны и мирный договор с п
   assert.strictEqual(a.provinces.length + b.provinces.length, beforeProvinces + 1 - 1 + 1);
   assert.ok(a.treasury >= beforeTreasuryA || a.provinces.length >= 2);
 });
+
+test('frontier: владелец мира фронтира не отстаёт при отделении, передаче по миру и распаде', () => {
+  const e = Engine.create({ seed: 'ft-1', polities: 8 });
+  const w = e.world;
+  const ctx = e.ctx;
+  const p = w.polities[0];
+  const q = w.polities[1];
+
+  // 1. Отделение провинции: мир фронтира переходит к новой державе.
+  const f1 = w.frontier.find((f) => !f.ownerId);
+  assert.ok(f1, 'есть свободный мир фронтира');
+  f1.ownerId = p.id;
+  p.provinces.push({
+    id: w.nextProvinceId++, name: f1.name, planetId: f1.planetId, starIdx: f1.starIdx,
+    hex: f1.hex, kind: 'colony', pop: 12000, cap: 500000, foodBase: 1.0, foundedDay: 0
+  });
+  const np = politics.splinterPolity(ctx, w, p, rngFor('ft-splinter'));
+  assert.ok(np);
+  assert.strictEqual(f1.ownerId, np.id, 'после отделения владелец — новая держава');
+
+  // 2. Передача провинции по мирному договору: владелец — победитель.
+  const f2 = w.frontier.find((f) => !f.ownerId);
+  f2.ownerId = q.id;
+  q.provinces.push({
+    id: w.nextProvinceId++, name: f2.name, planetId: f2.planetId, starIdx: f2.starIdx,
+    hex: f2.hex, kind: 'colony', pop: 12000, cap: 500000, foodBase: 1.0, foundedDay: 0
+  });
+  const war = wars.declareWar(ctx, w, p, q, 'спор о границах');
+  war.scoreA = 60;
+  wars.makePeace(ctx, w, war);
+  w.wars = w.wars.filter((x) => x.id !== war.id);
+  assert.strictEqual(f2.ownerId, p.id, 'после мира владелец — победитель');
+  assert.ok(p.provinces.some((pr) => pr.planetId === f2.planetId));
+
+  // 3. Распад державы: её миры уходят из фронтира вместе с державой.
+  const victim = w.polities.find((x) => x.id !== p.id && x.id !== q.id);
+  assert.ok(victim.provinces.length === 1);
+  const f3 = w.frontier.find((f) => !f.ownerId);
+  f3.ownerId = victim.id;
+  victim.provinces.push({
+    id: w.nextProvinceId++, name: f3.name, planetId: f3.planetId, starIdx: f3.starIdx,
+    hex: f3.hex, kind: 'colony', pop: 12000, cap: 500000, foodBase: 1.0, foundedDay: 0
+  });
+  politics.collapsePolity(ctx, w, victim, rngFor('ft-collapse'));
+  assert.ok(!w.frontier.some((f) => f.planetId === f3.planetId), 'мир распавшейся державы убран из фронтира');
+  assert.ok(w.ruins.some((r) => r.planetId === f3.planetId), 'и стал руиной');
+});

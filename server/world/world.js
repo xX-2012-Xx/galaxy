@@ -78,7 +78,15 @@ function pickCradles(candidates, count, rng, geo) {
 function createWorld(opts, geoOverride) {
   const o = opts || {};
   const seed = String(o.seed == null ? 'proto-1' : o.seed);
-  const politiesCount = Math.max(4, Math.min(40, Math.floor(o.polities == null ? 16 : o.polities)));
+  // Числовые опции приводим к конечным числам: NaN/мусор не должны давать мир без держав.
+  const rawPol = o.polities == null || o.polities === '' ? 16 : Number(o.polities);
+  const politiesCount = Math.max(4, Math.min(40, Number.isFinite(rawPol) ? Math.floor(rawPol) : 16));
+  const rawFrontier = o.frontier == null || o.frontier === '' ? 140 : Number(o.frontier);
+  const maxFrontier = Number.isFinite(rawFrontier) ? Math.max(0, Math.floor(rawFrontier)) : 140;
+  const rawTier = o.startingTier == null || o.startingTier === '' ? null : Number(o.startingTier);
+  const fixedTier = rawTier != null && Number.isFinite(rawTier) ? Math.max(1, Math.min(4, Math.floor(rawTier))) : null;
+  const rawPop = o.startingPop == null || o.startingPop === '' ? null : Number(o.startingPop);
+  const fixedPop = rawPop != null && Number.isFinite(rawPop) && rawPop > 0 ? rawPop : null;
   const geo = geoOverride || geoMod.createGeo(seed);
   let region;
   if (o.region) region = { col: o.region.col, row: o.region.row, cols: o.region.cols, rows: o.region.rows };
@@ -148,14 +156,14 @@ function createWorld(opts, geoOverride) {
   // --- Стартовые эпохи (тиры) ---
   const tiers = [];
   for (let i = 0; i < politiesCount; i++) {
-    if (o.startingTier != null) {
-      tiers.push(Math.max(1, Math.min(4, Math.floor(o.startingTier))));
+    if (fixedTier != null) {
+      tiers.push(fixedTier);
     } else {
       const r = rngFor(seed, 'tier', i + 1).next();
       tiers.push(r < 0.2 ? 1 : r < 0.55 ? 2 : r < 0.85 ? 3 : 4);
     }
   }
-  if (o.startingTier == null && politiesCount >= 8) {
+  if (fixedTier == null && politiesCount >= 8) {
     let hasTop = false;
     for (let i = 0; i < tiers.length; i++) if (tiers[i] >= 4) { hasTop = true; break; }
     if (!hasTop) tiers[0] = 4;
@@ -173,7 +181,7 @@ function createWorld(opts, geoOverride) {
     const tier = tiers[i];
     const techMask = tech.maskUpToEra(tier);
     const techMods = tech.modsFor(techMask);
-    const basePop = o.startingPop != null ? o.startingPop : (32000 + tier * 9000 + rng.range(0, 16000));
+    const basePop = fixedPop != null ? fixedPop : (32000 + tier * 9000 + rng.range(0, 16000));
     const pop = Math.max(5000, Math.round(basePop / 100) * 100);
     const prov = {
       id: world.nextProvinceId++,
@@ -229,7 +237,6 @@ function createWorld(opts, geoOverride) {
   }
 
   // --- Фронтир: свободные пригодные миры для колоний ---
-  const maxFrontier = o.frontier == null ? 140 : o.frontier;
   for (let i = 0; i < candidates.length && world.frontier.length < maxFrontier; i++) {
     const c = candidates[i];
     if (chosenIds[c.planetId]) continue;
@@ -272,4 +279,33 @@ function createWorld(opts, geoOverride) {
   return world;
 }
 
-module.exports = { createWorld };
+/**
+ * Проверка структуры снапшота до восстановления: лучше понятная ошибка
+ * «снапшот повреждён», чем падение внутри движка на первом же тике.
+ */
+function validateWorld(world) {
+  if (!world || typeof world !== 'object' || Array.isArray(world)) {
+    throw new Error('Снапшот повреждён: это не объект мира');
+  }
+  if (typeof world.schema !== 'number') throw new Error('Снапшот повреждён: нет номера схемы');
+  if (world.schema > CONST.SCHEMA) {
+    throw new Error('Снапшот новее движка: схема ' + world.schema + ', поддерживается ' + CONST.SCHEMA);
+  }
+  if (world.schema < 1) throw new Error('Снапшот повреждён: неизвестная схема ' + world.schema);
+  const problems = [];
+  const arrays = ['species', 'polities', 'wars', 'treaties', 'frontier', 'ruins', 'chronicle', 'lastEvents'];
+  for (let i = 0; i < arrays.length; i++) {
+    if (!Array.isArray(world[arrays[i]])) problems.push('нет массива ' + arrays[i]);
+  }
+  if (!world.rel || typeof world.rel !== 'object' || Array.isArray(world.rel)) problems.push('нет таблицы отношений rel');
+  if (!world.settings || typeof world.settings !== 'object') problems.push('нет settings');
+  else if (!(world.settings.macroIntervalDays > 0)) problems.push('некорректный settings.macroIntervalDays');
+  if (!world.stats || typeof world.stats !== 'object') problems.push('нет stats');
+  if (!Number.isFinite(world.t)) problems.push('некорректное время t');
+  if (typeof world.seed !== 'string' || !world.seed) problems.push('нет seed');
+  if (!Number.isFinite(world.tickSeq)) problems.push('нет tickSeq');
+  if (problems.length) throw new Error('Снапшот повреждён: ' + problems.join('; '));
+  return world;
+}
+
+module.exports = { createWorld, validateWorld };

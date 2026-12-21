@@ -215,6 +215,8 @@ test('sandbox: мини-песочница — детерминизм, цели,
   assert.strictEqual(set.length, 3, 'набор из трёх участков');
   assert.deepStrictEqual(set.map((w) => w.seed), ['sb-set-1', 'sb-set-2', 'sb-set-3'], 'сиды участков');
   for (const w of set) assert.strictEqual(w.history.sandbox, true, 'каждый участок — песочница');
+  assert.strictEqual(prehistory.generateSandboxSet({ count: 0 }).length, 1, 'count: 0 — один участок');
+  assert.strictEqual(prehistory.generateSandboxSet().length, 4, 'по умолчанию четыре участка');
 });
 
 test('sandbox: живой мир песочницы совместим с Engine (restore, 1000 дней, целостность)', () => {

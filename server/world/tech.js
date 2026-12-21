@@ -150,7 +150,14 @@ function eraOf(mask) {
   return era;
 }
 
+/** Сколько технологий выучено (для метрик/интерфейса). */
+function knownCount(mask) {
+  let n = 0;
+  for (let i = 0; i < NODES.length; i++) if ((mask & (1 << i)) !== 0) n++;
+  return n;
+}
+
 module.exports = {
   NODES, BY_KEY, BRANCHES, ERAS, MOD_KEYS,
-  zeroMods, modsFor, has, knows, prereqMet, learn, available, maskUpToEra, eraOf
+  zeroMods, modsFor, has, knows, prereqMet, learn, available, maskUpToEra, eraOf, knownCount
 };

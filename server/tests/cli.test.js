@@ -31,6 +31,7 @@ test('cli: new → run → metrics (сквозной сценарий)', () => {
     assert.strictEqual(m.day, 20);
     assert.strictEqual(m.stats.macroTicks, 2);
     assert.strictEqual(m.polities.length, 8);
+    for (const p of m.polities) assert.ok(Number.isFinite(p.techs) && p.techs >= 1, 'число открытых технологий: ' + p.techs);
 
     const r4 = runCli(['show', '--file=' + file, '--json']);
     assert.strictEqual(r4.status, 0, r4.stderr);

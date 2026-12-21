@@ -11,10 +11,14 @@ const research = require('./research.js');
 const politics = require('./politics.js');
 const ai = require('./ai.js');
 const wars = require('./wars.js');
+const diplomacy = require('./diplomacy.js');
+const events = require('./events.js');
 const CONST = require('./const.js');
 
 function simulateMacro(ctx, world, dtDays) {
   const dtYears = dtDays / CONST.DAYS_PER_YEAR;
+  // 0. Чистка истёкших договоров (иначе они копятся в снапшоте годами).
+  diplomacy.pruneTreaties(world, events.dayOf(world));
 
   // 1. Агрегаты, рост населения, казна, бюджетные показатели.
   economy.tick(ctx, world, dtDays, dtYears);

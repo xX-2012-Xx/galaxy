@@ -28,3 +28,19 @@ test('snapshot: восстановление из объекта не разде
   assert.notStrictEqual(a.snapshotHash(), b.snapshotHash());
   assert.strictEqual(b.world.t, 0);
 });
+
+test('snapshot: повреждённый снапшот даёт понятную ошибку, а не падение движка', () => {
+  assert.throws(() => Engine.restore('{oops'), /Снапшот повреждён: некорректный JSON/);
+  assert.throws(() => Engine.restore('{}'), /Снапшот повреждён/);
+  assert.throws(() => Engine.restore('null'), /Снапшот повреждён/);
+  const a = Engine.create({ seed: 'snap-3', polities: 8 });
+  const snap = a.snapshot();
+  snap.schema = 999;
+  assert.throws(() => Engine.restore(snap), /Снапшот новее движка/);
+  const broken = a.snapshot();
+  delete broken.polities;
+  assert.throws(() => Engine.restore(broken), /нет массива polities/);
+  const badTime = a.snapshot();
+  badTime.t = null;
+  assert.throws(() => Engine.restore(badTime), /некорректное время t/);
+});

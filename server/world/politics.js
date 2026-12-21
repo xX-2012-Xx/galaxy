@@ -210,6 +210,7 @@ function splinterPolity(ctx, world, p, rng) {
     foundedDay: day
   };
   contextMod.addPolity(ctx, world, np);
+  contextMod.setFrontierOwner(world, prov.planetId, np.id);
 
   // Отношения: с бывшей метрополией — вражда, с остальными — половина её связей.
   for (let i = 0; i < world.polities.length; i++) {

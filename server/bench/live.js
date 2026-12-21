@@ -41,6 +41,7 @@ function integrityProblems(w) {
   const out = [];
   const ids = new Set();
   for (const p of w.polities) ids.add(p.id);
+  const provOwner = new Map();
   if (!w.polities.length) out.push('нет держав');
   for (const p of w.polities) {
     if (!Number.isFinite(p.treasury)) out.push('казна не число: ' + p.name);
@@ -50,6 +51,7 @@ function integrityProblems(w) {
     for (const prov of p.provinces) {
       if (!(Number.isFinite(prov.pop) && prov.pop >= 0)) out.push('население провинции: ' + prov.name);
       if (!(prov.hex >= 0 && prov.hex < 14400)) out.push('гекс провинции: ' + prov.name);
+      provOwner.set(prov.planetId, p.id);
     }
     if (!p.summary || !Number.isFinite(p.summary.pop) || !Number.isFinite(p.summary.balanceYear)) {
       out.push('сводка державы не посчитана: ' + p.name);
@@ -57,6 +59,10 @@ function integrityProblems(w) {
   }
   for (const war of w.wars) {
     if (!ids.has(war.a) || !ids.has(war.b) || war.a === war.b) out.push('битая война #' + war.id);
+  }
+  for (const f of w.frontier) {
+    if (!f.ownerId) continue;
+    if (!ids.has(f.ownerId) || provOwner.get(f.planetId) !== f.ownerId) out.push('фронтир рассинхронизирован: ' + f.name);
   }
   if (out.length > 12) out.length = 12;
   return out;

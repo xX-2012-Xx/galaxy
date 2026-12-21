@@ -73,4 +73,18 @@ function signTreaty(world, a, b, type, day, years) {
   return tr;
 }
 
-module.exports = { clamp, getRel, setRel, changeRel, hasWar, isAtWar, hasTreaty, signTreaty };
+/** Убирает истёкшие договоры (бессрочные не трогает). Возвращает число удалённых. */
+function pruneTreaties(world, day) {
+  const list = world.treaties;
+  let removed = 0;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const tr = list[i];
+    if (tr.untilDay != null && tr.untilDay <= day) {
+      list.splice(i, 1);
+      removed++;
+    }
+  }
+  return removed;
+}
+
+module.exports = { clamp, getRel, setRel, changeRel, hasWar, isAtWar, hasTreaty, signTreaty, pruneTreaties };

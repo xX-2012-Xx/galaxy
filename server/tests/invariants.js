@@ -8,6 +8,7 @@ function checkInvariants(engine) {
   const w = engine.world;
   const ids = new Set();
   for (const p of w.polities) ids.add(p.id);
+  const provOwner = new Map();
 
   for (const p of w.polities) {
     assert.ok(Number.isFinite(p.treasury), 'treasury finite');
@@ -27,6 +28,7 @@ function checkInvariants(engine) {
       assert.ok(prov.pop <= prov.cap * 1.5, 'pop not beyond cap');
       assert.ok(Number.isFinite(prov.cap) && prov.cap > 0);
       assert.ok(prov.hex >= 0 && prov.hex < 14400);
+      provOwner.set(prov.planetId, p.id);
     }
     assert.ok(hasCapital, 'every polity keeps its capital');
     const s = p.summary;
@@ -38,6 +40,11 @@ function checkInvariants(engine) {
       const v = row[k];
       assert.ok(v >= -100 && v <= 100, 'relation range');
     }
+  }
+  for (const f of w.frontier) {
+    if (!f.ownerId) continue;
+    assert.ok(ids.has(f.ownerId), 'владелец мира фронтира существует');
+    assert.strictEqual(provOwner.get(f.planetId), f.ownerId, 'владелец мира фронтира совпадает с провинцией');
   }
   for (const war of w.wars) {
     assert.ok(ids.has(war.a) && ids.has(war.b), 'war parties exist');

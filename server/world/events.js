@@ -9,6 +9,9 @@
 
 const HOURS_PER_DAY = 24;
 const DAYS_PER_YEAR = 365;
+// Хроника хранит последние события: длинные прогоны не должны раздувать снапшот.
+// При переполнении сбрасываем пачку старых записей (амортизированно, без shift на каждом).
+const CHRONICLE_MAX = 5000;
 
 function dayOf(world) {
   return Math.floor(world.t / HOURS_PER_DAY);
@@ -38,6 +41,9 @@ function emit(world, type, data) {
     extra: d.extra || null
   };
   world.chronicle.push(ev);
+  if (world.chronicle.length > CHRONICLE_MAX + 500) {
+    world.chronicle.splice(0, world.chronicle.length - CHRONICLE_MAX);
+  }
   world.lastEvents.push(ev);
   if (world.lastEvents.length > 64) world.lastEvents.shift();
   world.stats.eventsTotal++;
@@ -59,4 +65,4 @@ function calendar(world) {
   };
 }
 
-module.exports = { emit, dayOf, yearOf, calendar };
+module.exports = { emit, dayOf, yearOf, calendar, CHRONICLE_MAX };

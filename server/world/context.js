@@ -29,7 +29,7 @@ function addPolity(ctx, world, polity) {
   return polity;
 }
 
-/** Удаляет державу и все ссылки на неё (войны, договоры, отношения). */
+/** Удаляет державу и все ссылки на неё (войны, договоры, отношения, фронтир). */
 function removePolity(ctx, world, id) {
   for (let i = world.wars.length - 1; i >= 0; i--) {
     const w = world.wars[i];
@@ -38,6 +38,10 @@ function removePolity(ctx, world, id) {
   for (let i = world.treaties.length - 1; i >= 0; i--) {
     const tr = world.treaties[i];
     if (tr.a === id || tr.b === id) world.treaties.splice(i, 1);
+  }
+  // Миры погибшей державы стали руинами — из свободного фронтира их убираем.
+  for (let i = world.frontier.length - 1; i >= 0; i--) {
+    if (world.frontier[i].ownerId === id) world.frontier.splice(i, 1);
   }
   delete world.rel[id];
   for (const key in world.rel) {
@@ -50,4 +54,17 @@ function removePolity(ctx, world, id) {
   }
 }
 
-module.exports = { createContext, speciesOf, addPolity, removePolity };
+/** Обновляет владельца мира фронтира (при отделении провинции или передаче по миру). */
+function setFrontierOwner(world, planetId, ownerId) {
+  let changed = 0;
+  for (let i = 0; i < world.frontier.length; i++) {
+    const f = world.frontier[i];
+    if (f.planetId === planetId && f.ownerId !== ownerId) {
+      f.ownerId = ownerId;
+      changed++;
+    }
+  }
+  return changed;
+}
+
+module.exports = { createContext, speciesOf, addPolity, removePolity, setFrontierOwner };

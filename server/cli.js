@@ -61,7 +61,11 @@ function saveEngine(engine, file) {
 function saveText(text, file) {
   const abs = path.resolve(file);
   fs.mkdirSync(path.dirname(abs), { recursive: true });
-  fs.writeFileSync(abs, text, 'utf8');
+  // Атомарная запись: сначала во временный файл, затем rename — при сбое
+  // старый снапшот не повреждается.
+  const tmp = abs + '.tmp-' + process.pid;
+  fs.writeFileSync(tmp, text, 'utf8');
+  fs.renameSync(tmp, abs);
   return abs;
 }
 
@@ -199,7 +203,7 @@ function cmdPrehistory(args) {
 
 function cmdRun(args) {
   const engine = loadEngine(args.file);
-  const days = num(args.days, 100);
+  const days = Math.max(0, num(args.days, 100));
   const t0 = perf.nowMs();
   engine.advanceDays(days);
   const ms = perf.nowMs() - t0;
@@ -259,7 +263,7 @@ function cmdMetrics(args) {
       provinces: p.provinces.length, pop: Math.round(s.pop || 0), treasury: Math.round(p.treasury),
       military: Math.round(s.military || 0), stability: perf.round2(p.stability), legitimacy: perf.round2(p.legitimacy),
       taxRate: p.taxRate, militaryShare: p.militaryShare, era: tech.eraOf(p.techMask),
-      techs: tech.available(p.techMask).length === 0 ? tech.NODES.length : undefined,
+      techs: tech.knownCount(p.techMask),
       rulerAge: p.ruler ? perf.round2(p.ruler.age) : null,
       atWar: !!s.atWar
     };
