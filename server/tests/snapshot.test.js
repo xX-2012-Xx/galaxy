@@ -20,6 +20,32 @@ test('snapshot: снапшот → restore → идентичное состоя
   assert.strictEqual(b.world.tickSeq, 6);
 });
 
+test('snapshot: конверт с контрольной суммой, подмена ловится, старый формат принимается', () => {
+  const serialize = require('../engine/serialize.js');
+  const a = Engine.create({ seed: 'snap-env-1', polities: 8 });
+  a.advanceDays(10);
+  const text = a.snapshotText();
+  const env = JSON.parse(text);
+  assert.strictEqual(env.format, serialize.SNAP_FORMAT);
+  assert.strictEqual(typeof env.sha1, 'string');
+  const b = Engine.restore(text);
+  assert.strictEqual(b.snapshotHash(), a.snapshotHash());
+
+  // подмена данных в теле ломает контрольную сумму
+  const badEnv = JSON.parse(text);
+  badEnv.world.t += 1;
+  assert.throws(() => Engine.restore(JSON.stringify(badEnv)), /Снапшот повреждён: контрольная сумма/);
+  // битый конверт
+  assert.throws(() => Engine.restore('{"format":"hex-galaxy-snapshot","sha1":"x","world":{}}'), /контрольная сумма/);
+  // старый формат (просто мир без конверта) по-прежнему принимается
+  const legacy = serialize.stringify(a.world);
+  const c = Engine.restore(legacy);
+  assert.strictEqual(c.snapshotHash(), a.snapshotHash());
+  // pack/unpack туда-обратно
+  const raw = serialize.unpack(serialize.pack(a.world));
+  assert.strictEqual(serialize.sha1(serialize.stringify(raw)), serialize.sha1(serialize.stringify(a.world)));
+});
+
 test('snapshot: восстановление из объекта не разделяет ссылки с оригиналом', () => {
   const a = Engine.create({ seed: 'snap-2', polities: 8 });
   const snap = a.snapshot();

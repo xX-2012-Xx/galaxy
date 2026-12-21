@@ -11,7 +11,7 @@
 const os = require('node:os');
 const { Engine } = require('../engine/engine.js');
 const { rngFor } = require('../engine/rng.js');
-const { createGeo } = require('../world/geo.js');
+const { createGeo, clearGeoCache } = require('../world/geo.js');
 const perf = require('../engine/perf.js');
 
 function num(v, def) {
@@ -58,6 +58,8 @@ function collectReport(opts) {
   for (let i = 0; i < 32000; i++) hs += geo.starHex(i);
   rep.starHexBuildMs = perf.round1(perf.nowMs() - t0);
   rep.starHexChecksum = hs;
+  // Сбрасываем кэш географии, чтобы создание мира ниже измерялось «с нуля».
+  clearGeoCache();
 
   // --- Миры и прогоны ---
   const runs = [];

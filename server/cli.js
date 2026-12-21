@@ -151,10 +151,10 @@ function cmdPrehistory(args) {
 
   const t0 = perf.nowMs();
   const world = pre.generatePrehistory({ seed, preset, years, timeline: !!args.timeline, sandbox });
+  const text = serialize.pack(world);
   const ms = perf.nowMs() - t0;
   const m = pre.prehistoryMetrics(world);
   const violations = pre.metricViolations(m, world);
-  const text = serialize.stringify(world);
 
   let saved = '';
   if (!args['no-save']) {

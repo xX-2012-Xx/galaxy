@@ -51,13 +51,15 @@ class Engine {
     return new Engine(world, ctx, o);
   }
 
-  /** Восстановить движок из снапшота (JSON-строка или объект). */
+  /** Восстановить движок из снапшота (JSON-строка/конверт или объект мира). */
   static restore(snapshot, opts) {
     let world;
     try {
-      world = typeof snapshot === 'string' ? serialize.parse(snapshot) : serialize.clone(snapshot);
+      world = typeof snapshot === 'string' ? serialize.unpack(snapshot) : serialize.clone(snapshot);
     } catch (err) {
-      throw new Error('Снапшот повреждён: некорректный JSON (' + err.message + ')');
+      const msg = err && err.message ? err.message : String(err);
+      if (/контрольная сумма|конверт/.test(msg)) throw new Error('Снапшот повреждён: ' + msg);
+      throw new Error('Снапшот повреждён: некорректный JSON (' + msg + ')');
     }
     validateWorld(world);
     const ctx = createContext(world);
@@ -96,8 +98,9 @@ class Engine {
     return serialize.clone(this.world);
   }
 
+  /** Снимок мира (конверт с sha1 и каноническим телом). */
   snapshotText() {
-    return serialize.stringify(this.world);
+    return serialize.pack(this.world);
   }
 
   snapshotHash() {

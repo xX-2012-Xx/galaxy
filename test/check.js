@@ -104,6 +104,32 @@ assert.deepEqual(loaded.player.res, state.player.res, 'после загрузк
 assert.deepEqual(loaded.player.techs, state.player.techs, 'после загрузки сейва другие технологии');
 console.log('сейв v' + save.v + ': сохранение и загрузка совпадают');
 
+// ---------- 4b. Детерминизм игры и защита от битых сейвов ----------
+const d1 = GM.createGame(seed + '-det');
+GM.startGame(d1, { bots: 20 });
+GM.advance(d1, 48);
+const d2 = GM.createGame(seed + '-det');
+GM.startGame(d2, { bots: 20 });
+GM.advance(d2, 48);
+assert.equal(JSON.stringify(GM.serialize(d1)), JSON.stringify(GM.serialize(d2)),
+  'один сид и одинаковые действия дают одинаковое состояние (без Math.random)');
+const d3 = GM.createGame(seed + '-det-other');
+GM.startGame(d3, { bots: 20 });
+GM.advance(d3, 48);
+assert.notEqual(JSON.stringify(GM.serialize(d1)), JSON.stringify(GM.serialize(d3)), 'другой сид — другой мир');
+assert.equal(GM.deserialize(null), null, 'null-сейв отклоняется');
+assert.equal(GM.deserialize({ v: 4 }), null, 'неполный сейв отклоняется');
+assert.equal(GM.deserialize({ v: 99, seed: seed }), null, 'неизвестная версия сейва отклоняется');
+const corrupt = JSON.parse(JSON.stringify(GM.serialize(state)));
+corrupt.colonies = 'bad';
+assert.equal(GM.deserialize(corrupt), null, 'сейв с битыми колониями отклоняется');
+const legacy = JSON.parse(JSON.stringify(GM.serialize(state)));
+legacy.v = 3;
+delete legacy.rngState;
+const legacyLoaded = GM.deserialize(legacy);
+assert.ok(legacyLoaded && Number.isFinite(legacyLoaded.rngState), 'старый сейв v3 загружается с детерминированным ГПСЧ');
+console.log('детерминизм игры и проверка сейвов: OK');
+
 console.log('советы:', state.advice.length, 'записей');
 state.advice.slice(0, 3).forEach(a => console.log('  -', a.text));
 

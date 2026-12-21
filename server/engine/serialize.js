@@ -1,10 +1,14 @@
 /* ==========================================================================
    Сериализация состояния мира: JSON + поддержка Map/Set, клонирование,
-   быстрый хэш снапшота (SHA-1 через встроенный crypto).
+   быстрый хэш снапшота (SHA-1 через встроенный crypto), конверт снапшота
+   с контрольной суммой и обратной совместимостью со старым форматом.
    ========================================================================== */
 'use strict';
 
 const crypto = require('node:crypto');
+
+const SNAP_FORMAT = 'hex-galaxy-snapshot';
+const SNAP_FORMAT_VERSION = 1;
 
 function mapReplacer(key, value) {
   if (value instanceof Map) {
@@ -40,4 +44,37 @@ function sha1(text) {
   return crypto.createHash('sha1').update(text).digest('hex');
 }
 
-module.exports = { stringify, parse, clone, sha1, mapReplacer, mapReviver };
+/**
+ * Конверт снапшота: {format, formatVersion, schema, sha1, world}.
+ * sha1 считается по канонической JSON-строке мира (stringify), поэтому
+ * повреждение файла или подмена любых данных ловится при восстановлении.
+ */
+function pack(world) {
+  const body = stringify(world);
+  return '{"format":"' + SNAP_FORMAT + '","formatVersion":' + SNAP_FORMAT_VERSION +
+    ',"schema":' + JSON.stringify(world && world.schema != null ? world.schema : null) +
+    ',"sha1":"' + sha1(body) + '","world":' + body + '}';
+}
+
+/**
+ * Обратная операция к pack. Принимает и старый формат (просто мир без
+ * конверта). Бросает Error с понятной причиной, если конверт/сумма битые.
+ */
+function unpack(text) {
+  const parsed = JSON.parse(text);
+  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && parsed.format === SNAP_FORMAT) {
+    if (typeof parsed.sha1 !== 'string' || !parsed.world || typeof parsed.world !== 'object') {
+      throw new Error('конверт снапшота неполный');
+    }
+    if (sha1(stringify(parsed.world)) !== parsed.sha1) {
+      throw new Error('контрольная сумма не совпадает');
+    }
+    return parsed.world;
+  }
+  return parsed;
+}
+
+module.exports = {
+  stringify, parse, clone, sha1, mapReplacer, mapReviver,
+  pack, unpack, SNAP_FORMAT, SNAP_FORMAT_VERSION
+};

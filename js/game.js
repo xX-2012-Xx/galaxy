@@ -31,6 +31,22 @@
 
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 
+  // ---------- Детерминированный ГПСЧ (mulberry32) ----------
+  // Всё случайное в игровом состоянии идёт через state.rngState: один сид +
+  // одинаковые действия → одинаковый мир, сейв воспроизводится после загрузки.
+  function rand(state) {
+    const s = ((state.rngState >>> 0) + 0x6D2B79F5) >>> 0;
+    state.rngState = s;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+
+  function randInt(state, n) {
+    return Math.floor(rand(state) * n);
+  }
+
   function fmt(n) {
     if (!isFinite(n)) return '0';
     if (Math.abs(n) >= 1e9) return (n / 1e9).toFixed(2) + ' млрд';
@@ -47,6 +63,7 @@
     const galaxy = GEN.generate(seed);
     const state = {
       seed: String(seed),
+      rngState: GEN.hashStr(String(seed)) >>> 0,
       t: 0,                       // игровые часы
       speed: 1,
       day: 1,
@@ -130,10 +147,10 @@
   function suitablePlanet(state, minHab, race, homeOnly) {
     const g = state.galaxy;
     for (let attempt = 0; attempt < 4000; attempt++) {
-      const starIdx = Math.floor(Math.random() * g.totalStars);
+      const starIdx = randInt(state, g.totalStars);
       const star = g.getStar(starIdx);
       if (!star.planets.length) continue;
-      const p = star.planets[Math.floor(Math.random() * star.planets.length)];
+      const p = star.planets[randInt(state, star.planets.length)];
       if (p.hab < minHab) continue;
       if (state.owners.has(p.id)) continue;
       if (race && !habitableForRace(race, p)) continue;
@@ -195,7 +212,7 @@
       makeColony(state, p, bot.id, 3500, {
         habitat: 3, mine: 1, farm: 1, well: 1, power: 1
       });
-      bot.nextExpand = 8 + Math.random() * 10;
+      bot.nextExpand = 8 + rand(state) * 10;
     }
   }
 
@@ -804,25 +821,25 @@
     for (const bot of state.bots) {
       bot.nextExpand -= dt;
       if (bot.nextExpand > 0) continue;
-      bot.nextExpand = 6 + Math.random() * 14;
+      bot.nextExpand = 6 + rand(state) * 14;
       // расширение: ищем свободную планету рядом со своими колониями
-      if (Math.random() > 0.5) continue;
+      if (rand(state) > 0.5) continue;
       const own = state.byOwner.get(bot.id) || [];
       if (!own.length) continue;
       if (own.length > 24) continue;
-      const src = own[Math.floor(Math.random() * own.length)];
+      const src = own[randInt(state, own.length)];
       const srcPlanet = planetOf(state, src.planetId);
       if (!srcPlanet) continue;
       const hex = starHexIndex(state.galaxy, srcPlanet.starIdx);
       if (hex < 0) continue;
       const nb = GEN.neighbors(hex % state.galaxy.cols, (hex / state.galaxy.cols) | 0, state.galaxy.cols, state.galaxy.rows);
       if (!nb.length) continue;
-      const targetHex = nb[Math.floor(Math.random() * nb.length)];
+      const targetHex = nb[randInt(state, nb.length)];
       const stars = state.galaxy.hexStarsList(targetHex);
       if (!stars.length) continue;
-      const star = state.galaxy.getStar(stars[Math.floor(Math.random() * stars.length)]);
+      const star = state.galaxy.getStar(stars[randInt(state, stars.length)]);
       if (!star.planets.length) continue;
-      const p = star.planets[Math.floor(Math.random() * star.planets.length)];
+      const p = star.planets[randInt(state, star.planets.length)];
       if (state.owners.has(p.id)) continue;
       if (state.fleets.some(f => f.owner === bot.id && f.toPlanetId === p.id && !f.done && !f.dead)) continue;
       if (!habitableForRace({ env: 'land', size: 'medium' }, p)) continue;
@@ -960,8 +977,9 @@
     const owners = [];
     state.owners.forEach((v, k) => owners.push([k, v]));
     return {
-      v: 3,
-      seed: state.seed, t: state.t, day: state.day, speed: state.speed,
+      v: 4,
+      seed: state.seed, rngState: state.rngState >>> 0,
+      t: state.t, day: state.day, speed: state.speed,
       player: state.player,
       bots: state.bots,
       colonies, owners,
@@ -982,10 +1000,19 @@
   }
 
   function deserialize(save) {
-    if (!save || (save.v !== 2 && save.v !== 3)) return null;
+    if (!save || typeof save !== 'object' || (save.v !== 2 && save.v !== 3 && save.v !== 4)) return null;
+    if (typeof save.seed !== 'string' || !save.player || typeof save.player !== 'object') return null;
+    if (!Array.isArray(save.colonies) || !Array.isArray(save.owners) || !Array.isArray(save.bots)) return null;
+    if (!Number.isFinite(save.t) || save.t < 0) return null;
+    for (const c of save.colonies) {
+      if (!c || typeof c !== 'object' || typeof c.planetId !== 'number' || typeof c.owner !== 'number') return null;
+    }
     const state = createGame(save.seed);
     state.t = save.t;
-    state.day = save.day;
+    state.day = Number.isFinite(save.day) ? save.day : 1;
+    state.rngState = Number.isFinite(save.rngState)
+      ? (save.rngState >>> 0)
+      : (GEN.hashStr(save.seed + ':save-v' + save.v) >>> 0);
     state.speed = save.speed || 1;
     state.player = save.player;
     state.bots = save.bots;

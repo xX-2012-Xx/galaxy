@@ -19,7 +19,7 @@ function isHabitableWorld(p) {
   return !!p && !p.isDwarf && p.habitable && !!TERRA_KEYS[p.typeKey];
 }
 
-function createGeo(seed) {
+function buildGeo(seed) {
   const galaxy = GEN.generate(seed);
 
   let starHexArr = null;
@@ -158,4 +158,32 @@ function createGeo(seed) {
   };
 }
 
-module.exports = { createGeo, isHabitableWorld, DEFAULT_REGION };
+// Кэш географии по сиду: генерация галактики ~30 мс, а Engine.restore часто
+// восстанавливает миры одного и того же сида (тесты, бенчи, повторный вход).
+// Серверный код считает галактику read-only (ленивые getStar лишь догружают
+// звёзды), поэтому объект geo можно безопасно переиспользовать.
+const GEO_CACHE_MAX = 4;
+const geoCache = new Map();
+
+function createGeo(seed, opts) {
+  const key = String(seed);
+  const fresh = !!(opts && opts.fresh);
+  if (!fresh && geoCache.has(key)) {
+    const hit = geoCache.get(key);
+    geoCache.delete(key);
+    geoCache.set(key, hit);
+    return hit;
+  }
+  const g = buildGeo(key);
+  if (!fresh) {
+    geoCache.set(key, g);
+    if (geoCache.size > GEO_CACHE_MAX) geoCache.delete(geoCache.keys().next().value);
+  }
+  return g;
+}
+
+function clearGeoCache() {
+  geoCache.clear();
+}
+
+module.exports = { createGeo, clearGeoCache, isHabitableWorld, DEFAULT_REGION };
