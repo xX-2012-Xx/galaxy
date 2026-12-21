@@ -9,7 +9,7 @@ const read = p => fs.readFileSync(path.join(root, p), 'utf8');
 let html = read('index.html');
 const css = read('style.css');
 const js = ['js/data.js', 'js/gen.js', 'js/i18n.js', 'js/travel.js',
-  'js/biosphere.js', 'js/fauna.js', 'js/game.js', 'js/planet-art.js', 'js/origin-anim.js', 'js/ui-art.js', 'js/ui.js'].map(read);
+  'js/biosphere.js', 'js/fauna.js', 'js/game.js', 'js/planet-art.js', 'js/origin-anim.js', 'js/ui-art.js', 'js/ui-modals.js', 'js/ui.js'].map(read);
 
 html = html.replace(
   '<link rel="stylesheet" href="style.css">',
@@ -27,6 +27,7 @@ const tags = [
   '<script src="js/planet-art.js"></script>',
   '<script src="js/origin-anim.js"></script>',
   '<script src="js/ui-art.js"></script>',
+  '<script src="js/ui-modals.js"></script>',
   '<script src="js/ui.js"></script>'
 ];
 

@@ -205,12 +205,19 @@ async function main() {
     await cdp.send('Log.enable');
 
     const indexUrl = pathToFileURL(path.join(ROOT, 'index.html')).href;
-    const scenario = async (name, query, waitMs, checks) => {
+    const scenario = async (name, query, waitMs, checks, action) => {
       currentScenario = name;
       const load = cdp.waitEvent('Page.loadEventFired', 20000);
       await cdp.send('Page.navigate', { url: indexUrl + query });
       await load;
       await sleep(waitMs);
+      if (action) {
+        for (const [label, expr] of action) {
+          const val = await evaluate(cdp, expr);
+          if (!val) problems.push('[' + name + '] действие не сработало: ' + label);
+        }
+        await sleep(700);
+      }
       for (const [label, expr] of checks) {
         const val = await evaluate(cdp, expr);
         if (!val) problems.push('[' + name + '] проверка не прошла: ' + label);
@@ -240,6 +247,25 @@ async function main() {
       '?seed=smoke-1&autostart=1&day=2&modal=stats', 1400, [
         ['день продвинулся', 'window.__game.state.day >= 2'],
         ['модалка открыта', '(() => { const m = document.getElementById("modal"); return !!m && !m.classList.contains("hidden"); })()']
+      ]);
+    for (const m of ['resources', 'science', 'advice', 'menu', 'planet']) {
+      await scenario('модалка «' + m + '» (?modal=' + m + ')',
+        '?seed=smoke-1&autostart=1&day=2&modal=' + m, 1300, [
+          ['модалка открыта и не пустая', '(() => { const m = document.getElementById("modal"); const b = document.getElementById("modalBody"); return !!m && !m.classList.contains("hidden") && !!b && b.innerHTML.length > 20; })()']
+        ]);
+    }
+    for (const m of ['myplanetactions', 'planetactions']) {
+      await scenario('действия планеты (?modal=' + m + ')',
+        '?seed=smoke-1&autostart=1&day=2&home=1&modal=' + m, 1300, [
+          ['модалка/панель действий открыта', '(() => { const m = document.getElementById("modal"); const s = document.getElementById("side"); return (!!m && !m.classList.contains("hidden")) || s.classList.contains("open"); })()']
+        ]);
+    }
+    await scenario('экран племени (клик «Племя · прототип»)',
+      '?seed=smoke-1', 900, [
+        ['TRIBE_UI создан и состояние есть', '!!(window.TRIBE_UI && window.TRIBE_UI.state())'],
+        ['экран племени открыт', '!document.getElementById("tribe").classList.contains("hidden")']
+      ], [
+        ['клик по кнопке меню', '(() => { const b = document.getElementById("menuTribe"); if (!b) return false; b.click(); return true; })()']
       ]);
     await scenario('экран новой игры (?newgame=1)',
       '?seed=smoke-1&newgame=1', 1000, [

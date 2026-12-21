@@ -352,7 +352,7 @@ function shockActiveAt(sim, year) {
 function learnCivTech(sim, civ, idx, year) {
   const beforeEra = tech.eraOf(civ.techMask);
   const node = tech.NODES[idx];
-  civ.techMask = tech.learn(civ.techMask, idx) >>> 0;
+  civ.techMask = tech.learn(civ.techMask, idx);
   civ.techMods = tech.modsFor(civ.techMask);
   if (civ.research.targetIdx === idx) civ.research.targetIdx = -1;
   sim.world.stats.techsLearned++;
@@ -382,6 +382,7 @@ function chooseHistTarget(sim, civ, agg) {
   const late = [];
   for (let i = 0; i < availAll.length; i++) {
     const idx = availAll[i];
+    if (!tech.NODES[idx].core) continue; // предыстория калибрована по исходным 30 узлам
     const node = tech.NODES[idx];
     if (node.key === 'gravgen') continue;
     if (node.era >= 5) {
@@ -510,6 +511,8 @@ function makeSimPeace(sim, war, year, rng) {
       site.ownerId = winner.id;
       site.ruin = false;
       winner.provinces.push(ceded);
+      winner.provRev = (winner.provRev || 0) + 1;
+      loser.provRev = (loser.provRev || 0) + 1;
       loser.stability = clamp(loser.stability - 0.08, 0, 1);
       loser.legitimacy = clamp(loser.legitimacy - 0.07, 0, 1);
       winner.stability = clamp(winner.stability + 0.04, 0, 1);
@@ -566,14 +569,26 @@ function applyFriction(sim, year, pairDist) {
   void year;
 }
 
+/**
+ * Расстояние между державами с кэшем на прогон: пересчитывается, только если
+ * у одной из держав изменился состав провинций (provRev).
+ */
+function pairDistance(sim, key, A, B) {
+  let X = A;
+  let Y = B;
+  if (X.id > Y.id) { const t = X; X = Y; Y = t; }
+  const ra = X.provRev || 0;
+  const rb = Y.provRev || 0;
+  const cache = sim._pairDist || (sim._pairDist = new Map());
+  const ent = cache.get(key);
+  if (ent && ent.ra === ra && ent.rb === rb) return ent.d;
+  const d = civDistance(sim, X, Y);
+  cache.set(key, { ra, rb, d });
+  return d;
+}
+
 function tensionsAndWars(sim, year, preset) {
-  // Расстояния пар держав за один год переиспользуются трением и проверкой войны.
-  const distCache = new Map();
-  const pairDist = (key, A, B) => {
-    let d = distCache.get(key);
-    if (d === undefined) { d = civDistance(sim, A, B); distCache.set(key, d); }
-    return d;
-  };
+  const pairDist = (key, A, B) => pairDistance(sim, key, A, B);
   applyFriction(sim, year, pairDist);
   const keys = Object.keys(sim.tensions);
   for (let ki = 0; ki < keys.length; ki++) {
@@ -745,6 +760,7 @@ function splinterSim(sim, civ, year, rng) {
   }
   if (idx < 0) return null;
   const prov = provs.splice(idx, 1)[0];
+  civ.provRev = (civ.provRev || 0) + 1;
   civ.stability = clamp(civ.stability - 0.05, 0, 1);
   civ.legitimacy = clamp(civ.legitimacy - 0.04, 0, 1);
   let restore = false;
@@ -808,7 +824,7 @@ function collapseSim(sim, civ, year, rng) {
     capitalSite.ruin = false;
     const nc = {
       id, speciesId: sp.id, name, government: gov, color: sp.color, drive: civ.drive * 0.4,
-      provinces: [prov], capitalSiteId: prov.siteId, techMask: 0, techMods: tech.zeroMods(),
+      provinces: [prov], capitalSiteId: prov.siteId, techMask: tech.zeroMask(), techMods: tech.zeroMods(),
       research: { targetIdx: -1, points: 0 }, ruler, dynasty: ruler.dynasty, wealth: 400,
       taxRate: 0.16, militaryShare: 0.3, stability: 0.55, legitimacy: 0.55, rivals: {},
       stats: { warsWon: 0, warsLost: 0, coloniesFounded: 0 },
@@ -875,6 +891,7 @@ function tryColonizeSim(sim, civ, year, agg, rng) {
   donor.pop -= take;
   const newPop = Math.max(900, take + 800);
   civ.provinces.push({ siteId: best, kind: 'colony', pop: newPop, foundedYear: year });
+  civ.provRev = (civ.provRev || 0) + 1;
   civ.lastColonyYear = year;
   civ.stats.coloniesFounded = (civ.stats.coloniesFounded || 0) + 1;
   sim.world.stats.coloniesFounded = (sim.world.stats.coloniesFounded || 0) + 1;
@@ -920,6 +937,7 @@ function updateCiv(sim, civ, year, shock, preset) {
         ruinSite(sim, site, civ, prov, year, rng, 'shock');
       }
     }
+    civ.provRev = (civ.provRev || 0) + 1;
     agg = computeAggregates(sim, civ);
   }
 
@@ -1061,7 +1079,7 @@ function finalize(sim) {
     rivalPairs.sort((a, b) => (b[1] - a[1]) || (a[0] - b[0]));
     const rivals = rivalPairs.slice(0, sim.tune.maxRivals).map((x) => x[0]).sort((a, b) => a - b);
 
-    const mask = civ.techMask >>> 0;
+    const mask = tech.cloneMask(civ.techMask);
     const polity = {
       id: civ.id,
       name,
@@ -1501,7 +1519,7 @@ function generatePrehistory(opts) {
     const civ = {
       id, speciesId: sp.id, name, government: gov, color: sp.color, drive: drive[sp.id],
       provinces: [{ siteId: siteIdx, kind: 'capital', pop, foundedYear: 0 }],
-      capitalSiteId: siteIdx, techMask: 0, techMods: tech.zeroMods(),
+      capitalSiteId: siteIdx, techMask: tech.zeroMask(), techMods: tech.zeroMods(),
       research: { targetIdx: -1, points: 0 }, ruler, dynasty: ruler.dynasty,
       wealth: 1200 + rng.range(0, 900), taxRate: 0.18, militaryShare: 0.33,
       stability: 0.62, legitimacy: 0.6, rivals: {},

@@ -42,7 +42,7 @@ function chooseTarget(ctx, polity, rng) {
 }
 
 function learnTech(world, polity, idx) {
-  polity.techMask = tech.learn(polity.techMask, idx) >>> 0;
+  polity.techMask = tech.learn(polity.techMask, idx);
   polity.techMods = tech.modsFor(polity.techMask);
   if (polity.research && polity.research.targetIdx === idx) polity.research.targetIdx = -1;
   world.stats.techsLearned++;
@@ -75,8 +75,7 @@ function diffusion(ctx, world, dtYears) {
     if (!best) continue;
     const cand = [];
     for (let t = 0; t < tech.NODES.length; t++) {
-      const bit = (1 << t);
-      if ((best.techMask & bit) && !(p.techMask & bit) && tech.prereqMet(p.techMask, t)) cand.push(t);
+      if (tech.has(best.techMask, t) && !tech.has(p.techMask, t) && tech.prereqMet(p.techMask, t)) cand.push(t);
     }
     if (!cand.length) continue;
     const idx = rng.pick(cand);

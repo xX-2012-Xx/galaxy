@@ -57,6 +57,7 @@ test('snapshot: golden-снапшот схемы v1 мигрирует до те
   assert.ok(Array.isArray(e1.world.journal), 'миграция добавила журнал команд');
   assert.strictEqual(e1.world.commandSeq, 0);
   assert.ok(e1.world.archive && e1.world.archive.events === 0, 'миграция добавила архив Хроники');
+  assert.ok(Array.isArray(e1.world.polities[0].techMask), 'миграция v2→v3 перевела маску технологий в массив слов');
   checkInvariants(e1);
   const e2 = Engine.restore(text);
   assert.strictEqual(e1.snapshotHash(), e2.snapshotHash(), 'миграция детерминирована');

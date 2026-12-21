@@ -293,6 +293,15 @@ const MIGRATIONS = {
     if (!world.archive || typeof world.archive !== 'object') world.archive = { events: 0, byType: {} };
     if (!world.archive.byType || typeof world.archive.byType !== 'object') world.archive.byType = {};
     return world;
+  },
+  2(world) {
+    // Маска технологий: uint32 → массив 32-битных слов (дерево выросло до 84 узлов).
+    const polities = Array.isArray(world.polities) ? world.polities : [];
+    for (let i = 0; i < polities.length; i++) {
+      const p = polities[i];
+      if (!Array.isArray(p.techMask)) p.techMask = tech.fromNumber(p.techMask);
+    }
+    return world;
   }
 };
 

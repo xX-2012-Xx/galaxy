@@ -171,19 +171,44 @@ function decide(ctx, world, p, nearPolities) {
   p.diplomacyCooldownUntilDay = day + 180;
 }
 
+/** Подпись состава провинций державы: меняется при основании/потере/передаче. */
+function provinceSig(p) {
+  const pr = p.provinces;
+  let sum = 0;
+  for (let i = 0; i < pr.length; i++) sum += pr[i].id * (i + 1);
+  return pr.length + ':' + sum + ':' + (pr.length ? pr[pr.length - 1].id : 0);
+}
+
 function tick(ctx, world, dtDays, dtYears) {
   const ps = world.polities;
   const n = ps.length;
   const range = world.settings.diplomacyRange;
-  // Попарные расстояния считаем один раз на тик (раньше — для каждой пары
-  // в обе стороны), порядок соседей сохраняется прежним.
+  // Попарные расстояния считаем один раз на тик и кэшируем между тиками:
+  // расстояние между державами меняется только вместе с составом провинций.
+  // Кэш живёт в runtime-контексте (не сериализуется) и пересоздаётся при restore.
+  const cache = ctx.distCache || (ctx.distCache = new Map());
+  const sigs = new Array(n);
+  for (let i = 0; i < n; i++) sigs[i] = provinceSig(ps[i]);
   const near = new Array(n);
   for (let i = 0; i < n; i++) near[i] = [];
   for (let i = 0; i < n; i++) {
+    const a = ps[i];
     for (let j = i + 1; j < n; j++) {
-      if (minProvinceDistance(ctx, ps[i], ps[j]) > range) continue;
-      near[i].push(ps[j]);
-      near[j].push(ps[i]);
+      const b = ps[j];
+      const key = a.id < b.id ? a.id + ':' + b.id : b.id + ':' + a.id;
+      const sa = a.id < b.id ? sigs[i] : sigs[j];
+      const sb = a.id < b.id ? sigs[j] : sigs[i];
+      let d;
+      const ent = cache.get(key);
+      if (ent && ent.sa === sa && ent.sb === sb) {
+        d = ent.d;
+      } else {
+        d = minProvinceDistance(ctx, a, b);
+        cache.set(key, { sa, sb, d });
+      }
+      if (d > range) continue;
+      near[i].push(b);
+      near[j].push(a);
     }
   }
   for (let i = 0; i < n; i++) decide(ctx, world, ps[i], near[i]);
