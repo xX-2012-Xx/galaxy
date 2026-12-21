@@ -9,6 +9,7 @@
 
 const CONST = require('../world/const.js');
 const { createWorld, validateWorld } = require('../world/world.js');
+const commands = require('../world/commands.js');
 const { createContext } = require('../world/context.js');
 const { simulateMacro } = require('../world/simulate.js');
 const { describeWorld } = require('../world/describe.js');
@@ -91,6 +92,14 @@ class Engine {
 
   advanceDays(days) {
     return this.advanceHours(days * CONST.HOURS_PER_DAY);
+  }
+
+  /**
+   * Применить команду мира (см. world/commands.js) и записать её в журнал.
+   * Возвращает { ok, seq, command } либо { ok: false, why }.
+   */
+  applyCommand(type, payload) {
+    return commands.apply(this.ctx, this.world, type, payload);
   }
 
   /** Снимок мира (глубокая копия чистого состояния, без runtime-кэшей). */

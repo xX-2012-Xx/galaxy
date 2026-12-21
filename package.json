@@ -17,6 +17,7 @@
     "bench:live": "node server/bench/live.js --seeds=5 --days=1000",
     "bench:sandbox": "node server/bench/prehistory.js --sandbox --seeds=20 --preset=all && node server/bench/live.js --sandbox --seeds=5 --preset=balanced --days=1000",
     "coverage": "node server/bench/coverage.js",
+    "profile": "node server/bench/profile.js",
     "lint": "eslint .",
     "bundle": "node test/bundle.js"
   },

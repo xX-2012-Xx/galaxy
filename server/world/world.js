@@ -118,6 +118,9 @@ function createWorld(opts, geoOverride) {
     nextTreatyId: 1,
     nextRuinId: 1,
     nextSpeciesId: 1,
+    commandSeq: 0,
+    journal: [],              // журнал применённых команд (для сети/реплеев)
+    archive: { events: 0, byType: {} }, // свёрнутые старые события Хроники
     settings: {
       polities: politiesCount,
       region,
@@ -280,6 +283,34 @@ function createWorld(opts, geoOverride) {
 }
 
 /**
+ * Миграции схем снапшотов: MIGRATIONS[from](world) → world (следующая версия).
+ * Старые снапшоты доигрывают до текущей схемы при восстановлении.
+ */
+const MIGRATIONS = {
+  1(world) {
+    if (!Array.isArray(world.journal)) world.journal = [];
+    if (!Number.isFinite(world.commandSeq)) world.commandSeq = 0;
+    if (!world.archive || typeof world.archive !== 'object') world.archive = { events: 0, byType: {} };
+    if (!world.archive.byType || typeof world.archive.byType !== 'object') world.archive.byType = {};
+    return world;
+  }
+};
+
+function migrateWorld(world) {
+  let w = world;
+  let guard = 0;
+  while (w.schema < CONST.SCHEMA) {
+    const from = w.schema;
+    const step = MIGRATIONS[from];
+    if (!step) throw new Error('Снапшот повреждён: нет миграции схемы ' + from);
+    w = step(w);
+    w.schema = from + 1;
+    if (++guard > 100) throw new Error('Снапшот повреждён: слишком много миграций');
+  }
+  return w;
+}
+
+/**
  * Проверка структуры снапшота до восстановления: лучше понятная ошибка
  * «снапшот повреждён», чем падение внутри движка на первом же тике.
  */
@@ -292,11 +323,13 @@ function validateWorld(world) {
     throw new Error('Снапшот новее движка: схема ' + world.schema + ', поддерживается ' + CONST.SCHEMA);
   }
   if (world.schema < 1) throw new Error('Снапшот повреждён: неизвестная схема ' + world.schema);
+  migrateWorld(world);
   const problems = [];
-  const arrays = ['species', 'polities', 'wars', 'treaties', 'frontier', 'ruins', 'chronicle', 'lastEvents'];
+  const arrays = ['species', 'polities', 'wars', 'treaties', 'frontier', 'ruins', 'chronicle', 'lastEvents', 'journal'];
   for (let i = 0; i < arrays.length; i++) {
     if (!Array.isArray(world[arrays[i]])) problems.push('нет массива ' + arrays[i]);
   }
+  if (!Number.isFinite(world.commandSeq)) problems.push('нет commandSeq');
   if (!world.rel || typeof world.rel !== 'object' || Array.isArray(world.rel)) problems.push('нет таблицы отношений rel');
   if (!world.settings || typeof world.settings !== 'object') problems.push('нет settings');
   else if (!(world.settings.macroIntervalDays > 0)) problems.push('некорректный settings.macroIntervalDays');
@@ -308,4 +341,4 @@ function validateWorld(world) {
   return world;
 }
 
-module.exports = { createWorld, validateWorld };
+module.exports = { createWorld, validateWorld, migrateWorld, MIGRATIONS };

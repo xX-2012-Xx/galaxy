@@ -33,6 +33,9 @@ jobs:
       - name: Покрытие и порог
         run: npm run coverage
 
+      - name: Профилирование (CPU, горячие точки)
+        run: npm run profile
+
       - name: Бенчмарк движка (бюджеты)
         run: npm run bench
 

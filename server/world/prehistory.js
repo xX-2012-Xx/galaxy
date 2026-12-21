@@ -1432,6 +1432,9 @@ function generatePrehistory(opts) {
     nextRuinId: 1,
     nextRelicId: 1,
     nextSpeciesId: speciesCount + 1,
+    commandSeq: 0,
+    journal: [],
+    archive: { events: 0, byType: {} },
     settings: {
       polities: 0, region, macroIntervalDays: CONST.MACRO_INTERVAL_DAYS,
       diplomacyRange: CONST.DIPLOMACY_RANGE, frontierRange: CONST.FRONTIER_RANGE,

@@ -70,7 +70,9 @@ function describeWorld(world, ctx) {
       frontierFree,
       frontierClaimed: world.frontier.length - frontierFree,
       ruins: world.ruins.length,
-      chronicle: world.chronicle.length
+      chronicle: world.chronicle.length,
+      archivedEvents: (world.archive && world.archive.events) || 0,
+      journal: (world.journal && world.journal.length) || 0
     },
     stats: Object.assign({}, world.stats),
     topPolities,
@@ -87,7 +89,8 @@ function formatWorld(desc) {
   lines.push(desc.name + ' · сид ' + desc.seed + ' · режим ' + desc.mode);
   lines.push('Год ' + desc.year + ', день ' + (desc.day + 1) + ' (' + desc.season + '), тик #' + desc.tickSeq + ', игровых часов: ' + Math.round(desc.t));
   lines.push('Держав: ' + c.polities + ' · видов: ' + c.species + ' · войн: ' + c.wars + ' · договоров: ' + c.treaties +
-    ' · фронтир: ' + c.frontierFree + ' свободных / ' + c.frontierClaimed + ' занято · руин: ' + c.ruins + ' · событий в Хронике: ' + c.chronicle);
+    ' · фронтир: ' + c.frontierFree + ' свободных / ' + c.frontierClaimed + ' занято · руин: ' + c.ruins +
+    ' · событий в Хронике: ' + c.chronicle + (c.archivedEvents ? ' (+' + c.archivedEvents + ' в архиве)' : ''));
   lines.push('Счётчики: макро-тиков ' + (st.macroTicks || 0) + ', войн объявлено ' + (st.warsDeclared || 0) + ', битв ' + (st.battles || 0) +
     ', миров ' + (st.peaces || 0) + ', колоний ' + (st.coloniesFounded || 0) + ', технологий ' + (st.techsLearned || 0) +
     ', выборов ' + (st.elections || 0) + ', распадов ' + (st.collapses || 0) + ', отделений ' + (st.splinters || 0) + '.');

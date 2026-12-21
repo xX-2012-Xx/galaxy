@@ -52,6 +52,7 @@ node server/cli.js run --file=server/out/proto-1.json --days=100 --save=server/o
 node server/cli.js show --file=server/out/proto-1.json
 node server/cli.js chronicle --file=server/out/proto-1.json --limit=30
 node server/cli.js chronicle --file=server/out/proto-1.json --type=war_declared
+node server/cli.js journal --file=server/out/proto-1.json --limit=20
 node server/cli.js metrics --file=server/out/proto-1.json
 ```
 
@@ -242,6 +243,8 @@ server/
     describe.js           — описание/форматирование мира для CLI
   bench/bench.js          — бенчмарки и проверка бюджетов (код выхода 2 при провале)
   bench/coverage.js       — покрытие тестами без зависимостей + порог/baseline
+  bench/profile.js        — CPU-профиль горячих точек (--top, --json)
+  world/commands.js       — команды мира и журнал команд (tax, grant)
   bench/prehistory.js     — пакетные метрики предыстории/песочниц на 50–100 сидах × пресеты
   bench/live.js           — живой прогон миров из предыстории/песочниц на 100–1000 дней (отчёт)
   tests/                  — тесты (RNG, мир, снапшот, детерминизм, 100 дней, предыстория, кризисы, войны, CLI)
@@ -286,7 +289,7 @@ server/
 ## Проверки
 
 ```powershell
-node server/tests/run.js                # 30 тестов: RNG, мир, снапшот, детерминизм, 100 дней, предыстория, песочницы, кризисы, фронтир, войны, CLI
+node server/tests/run.js                # 34 теста: RNG, мир, снапшот, детерминизм, 100 дней, предыстория, песочницы, кризисы, фронтир, войны, CLI
 node server/bench/bench.js              # бенчмарк живого движка + проверка бюджетов
 node server/bench/prehistory.js --seeds=50 --preset=all   # метрики предыстории на 300 сидах
 node server/bench/live.js --seeds=5 --days=1000           # живой прогон миров из предыстории
@@ -295,13 +298,14 @@ node server/bench/live.js --sandbox --seeds=5 --days=1000           # живой
 node node_modules/eslint/bin/eslint.js server   # линтер только серверного кода
 npm run lint                            # линтер всего проекта (0 ошибок, только предупреждения)
 npm run coverage                        # покрытие тестами + порог и baseline
+npm run profile                         # CPU-профиль горячих точек (без зависимостей)
 ```
 
 Покрытие (`server/bench/coverage.js`) считается без внешних зависимостей по
 `NODE_V8_COVERAGE`: строки и функции production-файлов (тесты исключены).
 Порог: общий уровень строк ≥ 70%, каждая группа (`server/`, `js/`) не ниже
 своего baseline из `coverage-baseline.json` минус 1 п.п. Текущий baseline:
-сервер 91.4% строк, клиент 76.2%, всего 82.5% (функции 53.0%). После
+сервер 91.1% строк, клиент 76.2%, всего 82.5% (функции 49.4%). После
 осознанного роста покрытия baseline обновляется командой
 `node server/bench/coverage.js --update-baseline`.
 

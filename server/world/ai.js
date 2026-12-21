@@ -39,12 +39,30 @@ function minProvinceDistance(ctx, p, q) {
   return best;
 }
 
-function decide(ctx, world, p) {
+function neighborsOf(ctx, world, p) {
+  const out = [];
+  const range = world.settings.diplomacyRange;
+  const polities = world.polities;
+  for (let i = 0; i < polities.length; i++) {
+    const q = polities[i];
+    if (q.id === p.id) continue;
+    const d = minProvinceDistance(ctx, p, q);
+    if (d > range) continue;
+    out.push({ q, d, rel: diplomacy.getRel(world, p.id, q.id) });
+  }
+  return out;
+}
+
+/**
+ * @param {Array} [nearPolities] заранее найденные соседи в радиусе (из ai.tick,
+ *   чтобы не считать попарные расстояния дважды). Отношения всё равно берутся
+ *   на момент решения — они могли измениться за этот же тик.
+ */
+function decide(ctx, world, p, nearPolities) {
   const s = p.summary;
   if (!s) return;
   const rng = rngFor(world.seed, 'ai', p.id, world.tickSeq);
   const day = events.dayOf(world);
-  const range = world.settings.diplomacyRange;
   const sp = speciesOf(ctx, p);
   const traits = p.ruler.traits;
 
@@ -55,15 +73,16 @@ function decide(ctx, world, p) {
   else if (p.taxRate < 0.16 && p.treasury > s.expensesYear) p.taxRate = clamp(p.taxRate + 0.01, 0.08, 0.42);
   p.taxRate = round3(p.taxRate);
 
-  // --- 2. Соседи в дипломатическом радиусе (один проход) ---
+  // --- 2. Соседи в дипломатическом радиусе ---
   const neighbors = [];
-  const polities = world.polities;
-  for (let i = 0; i < polities.length; i++) {
-    const q = polities[i];
-    if (q.id === p.id) continue;
-    const d = minProvinceDistance(ctx, p, q);
-    if (d > range) continue;
-    neighbors.push({ q, d, rel: diplomacy.getRel(world, p.id, q.id) });
+  if (nearPolities) {
+    for (let i = 0; i < nearPolities.length; i++) {
+      const q = nearPolities[i];
+      neighbors.push({ q, rel: diplomacy.getRel(world, p.id, q.id) });
+    }
+  } else {
+    const list = neighborsOf(ctx, world, p);
+    for (let i = 0; i < list.length; i++) neighbors.push(list[i]);
   }
 
   // --- 3. Доля военного бюджета: угроза/война повышают, мир и дефицит снижают ---
@@ -153,9 +172,21 @@ function decide(ctx, world, p) {
 }
 
 function tick(ctx, world, dtDays, dtYears) {
-  for (let i = 0; i < world.polities.length; i++) {
-    decide(ctx, world, world.polities[i]);
+  const ps = world.polities;
+  const n = ps.length;
+  const range = world.settings.diplomacyRange;
+  // Попарные расстояния считаем один раз на тик (раньше — для каждой пары
+  // в обе стороны), порядок соседей сохраняется прежним.
+  const near = new Array(n);
+  for (let i = 0; i < n; i++) near[i] = [];
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      if (minProvinceDistance(ctx, ps[i], ps[j]) > range) continue;
+      near[i].push(ps[j]);
+      near[j].push(ps[i]);
+    }
   }
+  for (let i = 0; i < n; i++) decide(ctx, world, ps[i], near[i]);
 }
 
 module.exports = { tick, decide, minProvinceDistance };

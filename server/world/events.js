@@ -42,7 +42,16 @@ function emit(world, type, data) {
   };
   world.chronicle.push(ev);
   if (world.chronicle.length > CHRONICLE_MAX + 500) {
-    world.chronicle.splice(0, world.chronicle.length - CHRONICLE_MAX);
+    // Старые события не пропадают бесследно: сворачиваем их в счётчики архива.
+    const drop = world.chronicle.length - CHRONICLE_MAX;
+    if (!world.archive || typeof world.archive !== 'object') world.archive = { events: 0, byType: {} };
+    if (!world.archive.byType) world.archive.byType = {};
+    for (let i = 0; i < drop; i++) {
+      const old = world.chronicle[i];
+      world.archive.events = (world.archive.events || 0) + 1;
+      world.archive.byType[old.type] = (world.archive.byType[old.type] || 0) + 1;
+    }
+    world.chronicle.splice(0, drop);
   }
   world.lastEvents.push(ev);
   if (world.lastEvents.length > 64) world.lastEvents.shift();

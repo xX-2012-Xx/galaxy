@@ -220,6 +220,24 @@ function cmdRun(args) {
     (saved ? ' · сохранено: ' + saved : ''));
 }
 
+function cmdJournal(args) {
+  const engine = loadEngine(args.file);
+  const list = engine.world.journal || [];
+  const limit = Math.max(1, Math.round(num(args.limit, 40)));
+  const slice = list.slice(-limit);
+  if (args.json) {
+    console.log(JSON.stringify(slice, null, 2));
+    return;
+  }
+  console.log('Журнал команд: показано ' + slice.length + ' из ' + list.length);
+  for (let i = 0; i < slice.length; i++) {
+    const c = slice[i];
+    const params = [];
+    for (const k in c) if (k !== 'seq' && k !== 't' && k !== 'day' && k !== 'type') params.push(k + '=' + c[k]);
+    console.log('  #' + c.seq + ' [день ' + c.day + '] ' + c.type + (params.length ? ' (' + params.join(', ') + ')' : ''));
+  }
+}
+
 function cmdShow(args) {
   const engine = loadEngine(args.file);
   const desc = engine.describe();
@@ -305,6 +323,8 @@ function help() {
     '      показать состояние мира (державы, войны, события)',
     '  chronicle --file=файл [--limit=40] [--type=war_declared] [--json]',
     '      показать события Хроники',
+    '  journal --file=файл [--limit=40] [--json]',
+    '      показать журнал команд мира (tax, grant; см. server/world/commands.js)',
     '  metrics --file=файл',
     '      метрики и сводка по державам в JSON',
     '  bench [--polities=16] [--days=100] [--seeds=3] [--json]',
@@ -324,6 +344,7 @@ function main(argv) {
     else if (cmd === 'run') cmdRun(args);
     else if (cmd === 'show') cmdShow(args);
     else if (cmd === 'chronicle') cmdChronicle(args);
+    else if (cmd === 'journal') cmdJournal(args);
     else if (cmd === 'metrics') cmdMetrics(args);
     else if (cmd === 'bench') cmdBench(args);
     else if (cmd === 'help' || cmd === '--help' || cmd === '-h') help();

@@ -1,6 +1,8 @@
 'use strict';
 
 const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
 const { test } = require('./_harness.js');
 const { Engine } = require('../engine/engine.js');
 
@@ -44,6 +46,39 @@ test('snapshot: конверт с контрольной суммой, подм�
   // pack/unpack туда-обратно
   const raw = serialize.unpack(serialize.pack(a.world));
   assert.strictEqual(serialize.sha1(serialize.stringify(raw)), serialize.sha1(serialize.stringify(a.world)));
+});
+
+test('snapshot: golden-снапшот схемы v1 мигрирует до текущей и продолжает жить', () => {
+  const CONST = require('../world/const.js');
+  const { checkInvariants } = require('./invariants.js');
+  const text = fs.readFileSync(path.join(__dirname, 'fixtures', 'world-v1.json'), 'utf8');
+  const e1 = Engine.restore(text);
+  assert.strictEqual(e1.world.schema, CONST.SCHEMA, 'схема поднята до текущей');
+  assert.ok(Array.isArray(e1.world.journal), 'миграция добавила журнал команд');
+  assert.strictEqual(e1.world.commandSeq, 0);
+  assert.ok(e1.world.archive && e1.world.archive.events === 0, 'миграция добавила архив Хроники');
+  checkInvariants(e1);
+  const e2 = Engine.restore(text);
+  assert.strictEqual(e1.snapshotHash(), e2.snapshotHash(), 'миграция детерминирована');
+  e1.advanceDays(50);
+  checkInvariants(e1);
+  const back = Engine.restore(e1.snapshotText());
+  checkInvariants(back);
+  assert.strictEqual(back.snapshotHash(), e1.snapshotHash());
+});
+
+test('chronicle: при переполнении старые события сворачиваются в архив, а не теряются', () => {
+  const events = require('../world/events.js');
+  const e = Engine.create({ seed: 'arch-1', polities: 8 });
+  const w = e.world;
+  const before = w.chronicle.length;
+  for (let i = 0; i < 6000; i++) events.emit(w, 'test_event', { text: 'x' + i });
+  assert.ok(w.chronicle.length <= events.CHRONICLE_MAX + 500, 'Хроника ограничена');
+  assert.strictEqual(w.archive.events + w.chronicle.length, before + 6000, 'все события учтены');
+  assert.ok(w.archive.byType.test_event > 0, 'архив считает по типам');
+  const back = Engine.restore(e.snapshotText());
+  assert.strictEqual(back.world.archive.events, w.archive.events);
+  assert.strictEqual(back.world.archive.byType.test_event, w.archive.byType.test_event);
 });
 
 test('snapshot: восстановление из объекта не разделяет ссылки с оригиналом', () => {

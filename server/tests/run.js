@@ -8,6 +8,7 @@ require('./determinism.test.js');
 require('./live.test.js');
 require('./prehistory.test.js');
 require('./crisis.test.js');
+require('./commands.test.js');
 require('./cli.test.js');
 
 require('./_harness.js').run();
