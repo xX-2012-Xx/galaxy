@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Установка зависимостей
+        run: npm ci
+
+      - name: Клиентские тесты
+        run: npm test
+
+      - name: Серверные тесты
+        run: npm run test:server
+
+      - name: Линтер
+        run: npm run lint
+
+      - name: Покрытие и порог
+        run: npm run coverage
+
+      - name: Бенчмарк движка (бюджеты)
+        run: npm run bench
+
+      - name: Бенчмарк предыстории (6 пресетов × 20 сидов)
+        run: node server/bench/prehistory.js --seeds=20 --preset=all
+
+      - name: Живой мир после предыстории
+        run: npm run bench:live
+
+      - name: Мини-песочницы
+        run: npm run bench:sandbox
