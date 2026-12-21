@@ -308,8 +308,10 @@ npm run coverage                        # покрытие тестами + по
 При падении тестов, ошибке линтера, провале порога покрытия или бюджета любой
 бенчмарк (`bench.js`, `prehistory.js`, `live.js`, `coverage.js`) выходит с
 ненулевым кодом (1 — тесты, 2 — порог/бюджет/цели). Эти же проверки собраны
-в GitHub Actions (`.github/workflows/ci.yml`): `npm test`, `npm run
-test:server`, `npm run lint`, `npm run coverage`, `npm run bench`,
-предыстория 6×20 сидов, `npm run bench:live`, `npm run bench:sandbox`.
+в `.github/workflows/ci.yml` (сам файл лежит в `Живой мир/ci.yml` — его нужно
+закоммитить в `.github/workflows/ci.yml` из аккаунта с правом `workflow`):
+`npm test`, `npm run test:server`, `npm run lint`, `npm run coverage`,
+`npm run bench`, предыстория 6×20 сидов, `npm run bench:live`,
+`npm run bench:sandbox`.
 
 Тесты движка не требуют браузера, сети и внешних зависимостей.
