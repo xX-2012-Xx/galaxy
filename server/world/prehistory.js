@@ -67,7 +67,11 @@ const TUNE = {
   shockColonyRisk: 2.2,
   shockSplinterShare: 0.64,
   relicChance: 0.28,
-  maxPolities: 45            // мягкий потолок числа держав (лишние колонии — руины)
+  maxPolities: 45,           // мягкий потолок числа держав (лишние колонии — руины)
+  rivalKeepWeight: 35,       // «древний враг» остаётся, только если обида сильна (разгром/раскол)
+  maxRivals: 2,              // не больше двух древних врагов на державу
+  treasuryYears: 1.0,        // запас казны к открытию мира — не больше года доходов
+  treasuryMax: 250000        // и не больше абсолютного потолка
 };
 
 // Тематические пресеты предыстории (свод: «век лиг», «эра веры» и т.д.).
@@ -1000,12 +1004,16 @@ function finalize(sim) {
     ruler.sinceDay = dayOpen - rngR.range(5, 200);
     ruler.termEndDay = rulers.isElected(civ.government) ? dayOpen + rngR.range(12, 95) : 0;
 
-    const rivals = [];
+    // Древние враги: только сильные, давние обиды (проигранная война, раскол),
+    // не больше двух на державу — иначе в живом мире почти каждый воюет со всеми.
+    const rivalPairs = [];
     for (const key in civ.rivals) {
       const rid = +key;
-      if (rid !== civ.id && sim.byId.has(rid)) rivals.push(rid);
+      const weight = civ.rivals[key] || 0;
+      if (rid !== civ.id && sim.byId.has(rid) && weight >= TUNE.rivalKeepWeight) rivalPairs.push([rid, weight]);
     }
-    rivals.sort((a, b) => a - b);
+    rivalPairs.sort((a, b) => (b[1] - a[1]) || (a[0] - b[0]));
+    const rivals = rivalPairs.slice(0, TUNE.maxRivals).map((x) => x[0]).sort((a, b) => a - b);
 
     const mask = civ.techMask >>> 0;
     const polity = {
@@ -1048,6 +1056,10 @@ function finalize(sim) {
   for (let i = 0; i < w.polities.length; i++) {
     const p = w.polities[i];
     economy.computePolity(ctx0, w, p, 0, 0);
+    // Казна к открытию мира — разумный запас, а не все накопления за 3000 лет:
+    // иначе державы начинают живой прогон с миллионами и мгновенно всё скупают.
+    const reserveCap = Math.min(TUNE.treasuryMax, Math.max(2000, p.summary.incomeYear * TUNE.treasuryYears));
+    p.treasury = Math.max(0, Math.min(p.treasury, Math.round(reserveCap)));
     const idx = p.research.targetIdx;
     if (idx == null || idx < 0 || !tech.NODES[idx] || tech.has(p.techMask, idx)) {
       p.research.targetIdx = research.chooseTarget(ctx0, p, rngFor(seed, 'ph-restarget', p.id));

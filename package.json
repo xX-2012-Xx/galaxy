@@ -13,6 +13,8 @@
     "test:sim": "node test/sim.js",
     "test:server": "node server/tests/run.js",
     "bench": "node server/bench/bench.js",
+    "bench:prehistory": "node server/bench/prehistory.js --seeds=50 --preset=all",
+    "bench:live": "node server/bench/live.js --seeds=5 --days=1000",
     "lint": "eslint .",
     "bundle": "node test/bundle.js"
   },
