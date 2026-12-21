@@ -2663,30 +2663,6 @@
     if (cv) drawStarPreview(cv, st);
   }
 
-  function openStarInspect(starIdx) {
-    const st = galaxy.getStar(starIdx);
-    if (!st) return;
-    const hex = GM.starHexIndex(galaxy, starIdx);
-    const hexTxt = hex >= 0 ? (hex % galaxy.cols) + ':' + ((hex / galaxy.cols) | 0) : '—';
-    const html = '<h2>' + st.name + '</h2>' +
-      '<div class="sub">' + st.className + '</div>' +
-      '<div class="inspect-art"><canvas id="inspectStar" class="star" width="512" height="512"></canvas></div>' +
-      '<div class="block">' +
-      '<div class="kv"><span class="muted">Температура</span><b>' + st.temperature + ' K</b></div>' +
-      '<div class="kv"><span class="muted">Светимость</span><b>' + st.luminosity + ' L☉</b></div>' +
-      '<div class="kv"><span class="muted">Гекс</span><b>' + hexTxt + '</b></div>' +
-      '<div class="kv"><span class="muted">Планет</span><b>' + st.planets.length + '</b></div>' +
-      '<div class="kv"><span class="muted">Карликовых</span><b>' + st.dwarfs.length + '</b></div>' +
-      '</div>' +
-      '<div class="popup-actions">' +
-      '<button class="big ghost" data-act="starcard" data-star="' + starIdx + '">Карточка звезды</button>' +
-      '<button class="big ghost" data-act="staractions" data-star="' + starIdx + '">Назад</button>' +
-      '</div>';
-    openModal(html);
-    const cv = $('inspectStar');
-    if (cv) drawStarModel(cv, st);
-  }
-
   function openStarPanel(starIdx) {
     const st = galaxy.getStar(starIdx);
     const hex = GM.starHexIndex(galaxy, starIdx);

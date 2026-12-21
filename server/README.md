@@ -240,7 +240,8 @@ server/
     world.js              — создание мира из сида
     prehistory.js         — генератор предыстории на 3000 лет, мини-песочницы, пресеты, метрики и цели
     describe.js           — описание/форматирование мира для CLI
-  bench/bench.js          — бенчмарки и проверка бюджетов
+  bench/bench.js          — бенчмарки и проверка бюджетов (код выхода 2 при провале)
+  bench/coverage.js       — покрытие тестами без зависимостей + порог/baseline
   bench/prehistory.js     — пакетные метрики предыстории/песочниц на 50–100 сидах × пресеты
   bench/live.js           — живой прогон миров из предыстории/песочниц на 100–1000 дней (отчёт)
   tests/                  — тесты (RNG, мир, снапшот, детерминизм, 100 дней, предыстория, кризисы, войны, CLI)
@@ -292,8 +293,23 @@ node server/bench/live.js --seeds=5 --days=1000           # живой прог�
 node server/bench/prehistory.js --sandbox --seeds=20 --preset=all   # метрики мини-песочниц (120 участков)
 node server/bench/live.js --sandbox --seeds=5 --days=1000           # живой прогон мини-песочниц
 node node_modules/eslint/bin/eslint.js server   # линтер только серверного кода
+npm run lint                            # линтер всего проекта (0 ошибок, только предупреждения)
+npm run coverage                        # покрытие тестами + порог и baseline
 ```
 
-Тесты движка не требуют браузера, сети и внешних зависимостей. Линтер всего
-репозитория может показывать старое предупреждение/ошибку в `js/game.js`
-(`no-self-assign`), не связанное с сервером.
+Покрытие (`server/bench/coverage.js`) считается без внешних зависимостей по
+`NODE_V8_COVERAGE`: строки и функции production-файлов (тесты исключены).
+Порог: общий уровень строк ≥ 70%, каждая группа (`server/`, `js/`) не ниже
+своего baseline из `coverage-baseline.json` минус 1 п.п. Текущий baseline:
+сервер 91.3% строк, клиент 76.1%, всего 82.3% (функции 53.6%). После
+осознанного роста покрытия baseline обновляется командой
+`node server/bench/coverage.js --update-baseline`.
+
+При падении тестов, ошибке линтера, провале порога покрытия или бюджета любой
+бенчмарк (`bench.js`, `prehistory.js`, `live.js`, `coverage.js`) выходит с
+ненулевым кодом (1 — тесты, 2 — порог/бюджет/цели). Эти же проверки собраны
+в GitHub Actions (`.github/workflows/ci.yml`): `npm test`, `npm run
+test:server`, `npm run lint`, `npm run coverage`, `npm run bench`,
+предыстория 6×20 сидов, `npm run bench:live`, `npm run bench:sandbox`.
+
+Тесты движка не требуют браузера, сети и внешних зависимостей.

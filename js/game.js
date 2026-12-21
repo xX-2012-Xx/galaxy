@@ -508,7 +508,6 @@
     // применяем к общему складу (дефицит бьёт по счастью)
     for (const d of detail) {
       const col = d.col;
-      d.info = d.info;
       for (const k in d.info.rates) {
         const delta = d.info.rates[k] * dt;
         if (delta >= 0) {

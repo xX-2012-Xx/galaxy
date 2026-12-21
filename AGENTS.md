@@ -18,8 +18,11 @@
 
 ## Проверки перед коммитом
 ```powershell
-npm test        # check + ids + uismoke + anim + consistency + sim
+npm test        # check + ids + uismoke + anim + consistency + sim + tribe
+npm run test:server
 npm run lint
+npm run coverage
+npm run bench
 ```
 
 ## Синхронизация с GitHub (обязательно)

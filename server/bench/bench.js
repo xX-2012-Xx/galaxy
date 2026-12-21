@@ -3,6 +3,8 @@
    прогон 100 дней, снапшот/восстановление) + проверка бюджетов.
 
    Запуск: node server/bench/bench.js [--polities=16] [--days=100] [--seeds=3] [--json]
+
+   Код выхода 2, если превышен хотя бы один бюджет.
    ========================================================================== */
 'use strict';
 
@@ -198,6 +200,8 @@ function main(argv) {
   });
   if (args.json) console.log(JSON.stringify(report, null, 2));
   else printReport(report);
+  const failed = Object.keys(report.checks).filter((k) => !report.checks[k]);
+  if (failed.length) process.exitCode = 2;
 }
 
 if (require.main === module) main();
