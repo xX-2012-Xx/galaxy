@@ -8,6 +8,7 @@
     "test:core": "node test/check.js",
     "test:ids": "node test/checkids.js",
     "test:ui": "node test/uismoke.js",
+    "test:browser": "node test/browser-smoke.js",
     "test:anim": "node test/anim-smoke.js",
     "test:logic": "node test/consistency.js",
     "test:sim": "node test/sim.js",

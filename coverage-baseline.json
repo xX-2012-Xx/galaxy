@@ -2,7 +2,7 @@
   "note": "Baseline покрытия строк по группам (обновлять: node server/bench/coverage.js --update-baseline). Порог: общий уровень ≥ minTotalLinesPct, группа не ниже своего baseline − maxDropPct.",
   "minTotalLinesPct": 70,
   "maxDropPct": 1,
-  "updated": "2026-12-21T14:57:28.492Z",
+  "updated": "2026-12-21T15:16:38.391Z",
   "baseline": {
     "server": {
       "linesPct": 91.1,

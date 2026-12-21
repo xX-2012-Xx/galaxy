@@ -33,6 +33,8 @@ module.exports = [
         __dirname: 'readonly',
         __filename: 'readonly',
         setTimeout: 'readonly',
+        fetch: 'readonly',
+        WebSocket: 'readonly',
         clearTimeout: 'readonly',
         setInterval: 'readonly',
         clearInterval: 'readonly',

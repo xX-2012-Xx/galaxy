@@ -299,7 +299,20 @@ node node_modules/eslint/bin/eslint.js server   # линтер только се
 npm run lint                            # линтер всего проекта (0 ошибок, только предупреждения)
 npm run coverage                        # покрытие тестами + порог и baseline
 npm run profile                         # CPU-профиль горячих точек (без зависимостей)
+npm run test:browser                    # браузерный smoke-тест UI (headless Chrome/Edge, CDP)
 ```
+
+Браузерный smoke-тест (`test/browser-smoke.js`) запускает установленный
+Chrome/Edge в headless-режиме, открывает `index.html` с отладочными URL-
+параметрами (`?seed=…&autostart=1`, `?modal=stats`, `?newgame=1` и т.д.),
+ловит ошибки консоли/исключения и проверяет старт мира, отрисовку канваса,
+ход времени, панель колонии, вид гекса, модалку и меню. Без браузера тест
+пропускается с кодом 0 (с `--require` — падает). В CI шаг `npm run
+test:browser` идёт после профиля.
+
+Клиентский код разделён: `js/ui.js` — интерфейс/состояние, `js/ui-art.js` —
+отрисовка звёзд и планет (спрайты, кэш, фильтры; `window.UI_ART.create`),
+`js/planet-art.js` — арт планет для тестов.
 
 Покрытие (`server/bench/coverage.js`) считается без внешних зависимостей по
 `NODE_V8_COVERAGE`: строки и функции production-файлов (тесты исключены).

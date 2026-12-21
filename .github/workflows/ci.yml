@@ -36,6 +36,9 @@ jobs:
       - name: Профилирование (CPU, горячие точки)
         run: npm run profile
 
+      - name: Браузерный smoke-тест интерфейса (headless Chrome/Edge)
+        run: npm run test:browser
+
       - name: Бенчмарк движка (бюджеты)
         run: npm run bench
 
