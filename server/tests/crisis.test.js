@@ -1,0 +1,96 @@
+'use strict';
+
+const assert = require('node:assert');
+const { test } = require('./_harness.js');
+const { Engine } = require('../engine/engine.js');
+const politics = require('../world/politics.js');
+const expansion = require('../world/expansion.js');
+const wars = require('../world/wars.js');
+const tech = require('../world/tech.js');
+const diplomacy = require('../world/diplomacy.js');
+const { rngFor } = require('../engine/rng.js');
+
+test('crisis: отделение колонии и распад державы с руинами', () => {
+  const e = Engine.create({ seed: 'crisis-1', polities: 8 });
+  const w = e.world;
+  const ctx = e.ctx;
+  const p = w.polities[0];
+  const cap = p.provinces[0];
+  const colony = {
+    id: w.nextProvinceId++, name: 'Колония-Тест', planetId: cap.planetId + 1, starIdx: cap.starIdx,
+    hex: cap.hex, kind: 'colony', pop: 12000, cap: 500000, foodBase: 1.0, foundedDay: 0
+  };
+  p.provinces.push(colony);
+  const before = w.polities.length;
+  const rng = rngFor('crisis-test');
+  const np = politics.splinterPolity(ctx, w, p, rng);
+  assert.ok(np && np.id > p.id);
+  assert.strictEqual(w.polities.length, before + 1);
+  assert.strictEqual(p.provinces.length, 1);
+  assert.strictEqual(np.provinces.length, 1);
+  assert.strictEqual(np.provinces[0].name, 'Колония-Тест');
+  assert.strictEqual(np.provinces[0].kind, 'capital');
+  assert.strictEqual(w.rel[np.id][p.id], -45);
+  assert.ok(ctx.byId.has(np.id));
+  assert.ok(w.chronicle.some((ev) => ev.type === 'splinter'));
+  assert.strictEqual(w.stats.splinters, 1);
+
+  const victim = w.polities[1];
+  const ruinsBefore = w.ruins.length;
+  const ok = politics.collapsePolity(ctx, w, victim, rngFor('collapse-test'));
+  assert.strictEqual(ok, true);
+  assert.ok(!ctx.byId.has(victim.id));
+  assert.ok(!w.polities.includes(victim));
+  assert.ok(w.ruins.length > ruinsBefore);
+  assert.ok(w.chronicle.some((ev) => ev.type === 'collapse'));
+  assert.strictEqual(w.stats.collapses, 1);
+  for (const q of w.polities) assert.strictEqual(w.rel[q.id][victim.id], undefined);
+});
+
+test('expansion: колония основывается при технологии, казне и свободном мире', () => {
+  const e = Engine.create({ seed: 'colony-1', polities: 8 });
+  const w = e.world;
+  const p = w.polities[0];
+  p.techMask = tech.maskUpToEra(4);
+  p.techMods = tech.modsFor(p.techMask);
+  p.treasury = 100000;
+  p.lastColonyDay = 0;
+  w.t = 200 * 24;
+  w.tickSeq = 1;
+  const beforeProv = p.provinces.length;
+  const beforeTreasury = p.treasury;
+  const ok = expansion.tryColonize(e.ctx, w, p);
+  assert.strictEqual(ok, true);
+  assert.strictEqual(p.provinces.length, beforeProv + 1);
+  assert.strictEqual(p.provinces[1].kind, 'colony');
+  assert.ok(p.treasury < beforeTreasury);
+  assert.strictEqual(w.stats.coloniesFounded, 1);
+  assert.ok(w.chronicle.some((ev) => ev.type === 'colony_founded'));
+  // вторая колония не раньше чем через 60 дней
+  assert.strictEqual(expansion.tryColonize(e.ctx, w, p), false);
+});
+
+test('wars: объявление войны и мирный договор с последствиями', () => {
+  const e = Engine.create({ seed: 'war-1', polities: 8 });
+  const w = e.world;
+  const ctx = e.ctx;
+  const a = w.polities[0];
+  const b = w.polities[1];
+  const relBefore = diplomacy.getRel(w, a.id, b.id);
+  const war = wars.declareWar(ctx, w, a, b, 'спор о границах');
+  assert.ok(war && war.id > 0);
+  assert.strictEqual(w.wars.length, 1);
+  assert.strictEqual(w.stats.warsDeclared, 1);
+  assert.ok(diplomacy.getRel(w, a.id, b.id) < relBefore);
+  assert.ok(w.chronicle.some((ev) => ev.type === 'war_declared'));
+  // решительная победа A
+  war.scoreA = 60;
+  const beforeProvinces = b.provinces.length;
+  const beforeTreasuryA = a.treasury;
+  wars.makePeace(ctx, w, war);
+  w.wars = w.wars.filter((x) => x.id !== war.id);
+  assert.ok(w.chronicle.some((ev) => ev.type === 'war_ended'));
+  assert.ok(diplomacy.hasTreaty(w, a.id, b.id, 'peace', 0));
+  assert.strictEqual(a.provinces.length + b.provinces.length, beforeProvinces + 1 - 1 + 1);
+  assert.ok(a.treasury >= beforeTreasuryA || a.provinces.length >= 2);
+});

@@ -11,6 +11,8 @@
     "test:anim": "node test/anim-smoke.js",
     "test:logic": "node test/consistency.js",
     "test:sim": "node test/sim.js",
+    "test:server": "node server/tests/run.js",
+    "bench": "node server/bench/bench.js",
     "lint": "eslint .",
     "bundle": "node test/bundle.js"
   },

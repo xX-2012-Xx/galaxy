@@ -1,0 +1,106 @@
+/* ==========================================================================
+   Движок мира: часы, слоистый планировщик, макро-шаг, снапшоты.
+
+   Скорость живого мира: 1 реальный час = 1 игровые сутки (24 игр. часа).
+   Для batch-прогонов (тесты, предыстория, CLI) время двигается программно:
+   engine.advanceDays(N) / advanceHours(H) — без привязки к реальным часам.
+   ========================================================================== */
+'use strict';
+
+const CONST = require('../world/const.js');
+const { createWorld } = require('../world/world.js');
+const { createContext } = require('../world/context.js');
+const { simulateMacro } = require('../world/simulate.js');
+const { describeWorld } = require('../world/describe.js');
+const { Ticker } = require('./ticker.js');
+const serialize = require('./serialize.js');
+const perf = require('./perf.js');
+
+class Engine {
+  constructor(world, ctx, opts) {
+    this.world = world;
+    this.ctx = ctx;
+    this.opts = opts || {};
+    this.metrics = {
+      macroTicks: 0,
+      macroMs: 0,
+      maxMacroMs: 0,
+      events: 0,
+      wallMs: 0
+    };
+    this.ticker = new Ticker(world.t);
+
+    const macroHours = world.settings.macroIntervalDays * CONST.HOURS_PER_DAY;
+    this.ticker.addTask('macro', macroHours, (dtHours, tDue) => {
+      this.world.t = tDue;
+      this.runMacro(dtHours);
+    });
+
+    // Точки расширения для будущих этапов: мезо-слой (активные провинции/флоты)
+    // и микро-слой (бои/стройка у игроков). Пока не включены — нулевая цена.
+    this.layers = { meso: null, micro: null };
+  }
+
+  /** Создать новый мир из сида (галактика генерируется один раз). */
+  static create(opts) {
+    const o = opts || {};
+    const seed = String(o.seed == null ? 'proto-1' : o.seed);
+    const geo = require('../world/geo.js').createGeo(seed);
+    const world = createWorld(o, geo);
+    const ctx = createContext(world, geo);
+    return new Engine(world, ctx, o);
+  }
+
+  /** Восстановить движок из снапшота (JSON-строка или объект). */
+  static restore(snapshot, opts) {
+    const world = typeof snapshot === 'string' ? serialize.parse(snapshot) : serialize.clone(snapshot);
+    const ctx = createContext(world);
+    return new Engine(world, ctx, opts);
+  }
+
+  runMacro(dtHours) {
+    const t0 = perf.nowMs();
+    const before = this.world.stats.eventsTotal;
+    this.world.tickSeq += 1;
+    simulateMacro(this.ctx, this.world, dtHours / CONST.HOURS_PER_DAY);
+    const ms = perf.nowMs() - t0;
+    this.metrics.macroTicks++;
+    this.metrics.macroMs += ms;
+    if (ms > this.metrics.maxMacroMs) this.metrics.maxMacroMs = ms;
+    this.metrics.events += this.world.stats.eventsTotal - before;
+  }
+
+  /** Продвинуть игровое время на hours часов (макро-тики срабатывают по расписанию). */
+  advanceHours(hours) {
+    if (!(hours > 0)) return this;
+    const t0 = perf.nowMs();
+    const target = this.world.t + hours;
+    this.ticker.advanceTo(target);
+    this.world.t = target;
+    this.metrics.wallMs += perf.nowMs() - t0;
+    return this;
+  }
+
+  advanceDays(days) {
+    return this.advanceHours(days * CONST.HOURS_PER_DAY);
+  }
+
+  /** Снимок мира (глубокая копия чистого состояния, без runtime-кэшей). */
+  snapshot() {
+    return serialize.clone(this.world);
+  }
+
+  snapshotText() {
+    return serialize.stringify(this.world);
+  }
+
+  snapshotHash() {
+    return serialize.sha1(this.snapshotText());
+  }
+
+  describe() {
+    return describeWorld(this.world, this.ctx);
+  }
+}
+
+module.exports = { Engine };

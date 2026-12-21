@@ -11,7 +11,7 @@ module.exports = [
     ]
   },
   {
-    files: ['js/**/*.js', 'test/**/*.js'],
+    files: ['js/**/*.js', 'test/**/*.js', 'server/**/*.js'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'commonjs',
@@ -26,6 +26,7 @@ module.exports = [
         cancelAnimationFrame: 'readonly',
         performance: 'readonly',
         module: 'writable',
+        Buffer: 'readonly',
         require: 'readonly',
         process: 'readonly',
         console: 'readonly',

@@ -1,0 +1,50 @@
+'use strict';
+
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const { test } = require('./_harness.js');
+
+const CLI = path.join(__dirname, '..', 'cli.js');
+
+function runCli(args) {
+  return spawnSync(process.execPath, [CLI].concat(args), { encoding: 'utf8', timeout: 60000 });
+}
+
+test('cli: new → run → metrics (сквозной сценарий)', () => {
+  const file = path.join(os.tmpdir(), 'galaxy-cli-test-' + process.pid + '.json');
+  try {
+    const r1 = runCli(['new', '--seed=cli-1', '--polities=8', '--out=' + file]);
+    assert.strictEqual(r1.status, 0, r1.stderr);
+    assert.ok(r1.stdout.includes('Мир создан'));
+    assert.ok(fs.existsSync(file));
+
+    const r2 = runCli(['run', '--file=' + file, '--days=20', '--quiet', '--save=' + file]);
+    assert.strictEqual(r2.status, 0, r2.stderr);
+    assert.ok(r2.stdout.includes('Прогон 20 игр. дней'));
+
+    const r3 = runCli(['metrics', '--file=' + file]);
+    assert.strictEqual(r3.status, 0, r3.stderr);
+    const m = JSON.parse(r3.stdout);
+    assert.strictEqual(m.day, 20);
+    assert.strictEqual(m.stats.macroTicks, 2);
+    assert.strictEqual(m.polities.length, 8);
+
+    const r4 = runCli(['show', '--file=' + file, '--json']);
+    assert.strictEqual(r4.status, 0, r4.stderr);
+    const d = JSON.parse(r4.stdout);
+    assert.strictEqual(d.counts.polities, 8);
+  } finally {
+    if (fs.existsSync(file)) fs.unlinkSync(file);
+  }
+});
+
+test('cli: помощь и ошибка на несуществующем файле', () => {
+  const h = runCli(['help']);
+  assert.strictEqual(h.status, 0);
+  assert.ok(h.stdout.includes('Команды'));
+  const bad = runCli(['show', '--file=' + path.join(os.tmpdir(), 'no-such-world-file.json')]);
+  assert.notStrictEqual(bad.status, 0);
+});
