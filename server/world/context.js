@@ -6,6 +6,7 @@
 'use strict';
 
 const { createGeo } = require('./geo.js');
+const diplomacy = require('./diplomacy.js');
 
 function createContext(world, geo) {
   const ctx = {
@@ -35,6 +36,7 @@ function removePolity(ctx, world, id) {
     const w = world.wars[i];
     if (w.a === id || w.b === id) world.wars.splice(i, 1);
   }
+  diplomacy.invalidateWarIndex(world);
   for (let i = world.treaties.length - 1; i >= 0; i--) {
     const tr = world.treaties[i];
     if (tr.a === id || tr.b === id) world.treaties.splice(i, 1);

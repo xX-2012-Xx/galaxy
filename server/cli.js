@@ -19,6 +19,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { Engine } = require('./engine/engine.js');
 const { formatWorld } = require('./world/describe.js');
+const serialize = require('./engine/serialize.js');
 const perf = require('./engine/perf.js');
 const CONST = require('./world/const.js');
 const tech = require('./world/tech.js');
@@ -220,6 +221,34 @@ function cmdRun(args) {
     (saved ? ' · сохранено: ' + saved : ''));
 }
 
+function cmdReplay(args) {
+  if (!args.file || args.file === true) throw new Error('Укажите исходный снапшот: --file=server/out/base.json');
+  if (!args.journal || args.journal === true) throw new Error('Укажите файл журнала команд: --journal=journal.json');
+  const baseText = fs.readFileSync(String(args.file), 'utf8');
+  const journal = JSON.parse(fs.readFileSync(String(args.journal), 'utf8'));
+  if (!Array.isArray(journal)) throw new Error('Журнал команд должен быть JSON-массивом');
+  let to = args.to != null && args.to !== true ? num(args.to, null) : null;
+  if (to == null) {
+    to = 0;
+    for (let i = 0; i < journal.length; i++) if (Number.isFinite(journal[i].t) && journal[i].t > to) to = journal[i].t;
+  }
+  const t0 = perf.nowMs();
+  const engine = Engine.replay(baseText, journal, to);
+  const ms = perf.nowMs() - t0;
+  let saved = '';
+  if (args.save && args.save !== true) saved = saveEngine(engine, String(args.save));
+  if (args.json) {
+    console.log(JSON.stringify({
+      commands: journal.length, to, ms: perf.round1(ms),
+      journal: engine.world.journal.length, hash: engine.snapshotHash(), saved: saved || null
+    }, null, 2));
+    return;
+  }
+  console.log('Реплей: команд ' + journal.length + ' → применено ' + engine.world.journal.length +
+    ' · время ' + to + ' ч (день ' + Math.floor(to / CONST.HOURS_PER_DAY) + ')' +
+    ' · за ' + perf.fmtMs(ms) + (saved ? ' · сохранено: ' + saved : ''));
+}
+
 function cmdJournal(args) {
   const engine = loadEngine(args.file);
   const list = engine.world.journal || [];
@@ -324,7 +353,9 @@ function help() {
     '  chronicle --file=файл [--limit=40] [--type=war_declared] [--json]',
     '      показать события Хроники',
     '  journal --file=файл [--limit=40] [--json]',
-    '      показать журнал команд мира (tax, grant; см. server/world/commands.js)',
+    '      показать журнал команд мира (tax, grant, war, peace, colonize; см. world/commands.js)',
+    '  replay --file=базовый_снапшот.json --journal=журнал.json [--to=часы] [--save=файл] [--json]',
+    '      воспроизвести мир из снапшота и журнала команд (проверка детерминизма)',
     '  metrics --file=файл',
     '      метрики и сводка по державам в JSON',
     '  bench [--polities=16] [--days=100] [--seeds=3] [--json]',
@@ -345,6 +376,7 @@ function main(argv) {
     else if (cmd === 'show') cmdShow(args);
     else if (cmd === 'chronicle') cmdChronicle(args);
     else if (cmd === 'journal') cmdJournal(args);
+    else if (cmd === 'replay') cmdReplay(args);
     else if (cmd === 'metrics') cmdMetrics(args);
     else if (cmd === 'bench') cmdBench(args);
     else if (cmd === 'help' || cmd === '--help' || cmd === '-h') help();

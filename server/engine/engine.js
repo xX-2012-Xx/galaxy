@@ -102,6 +102,37 @@ class Engine {
     return commands.apply(this.ctx, this.world, type, payload);
   }
 
+  /**
+   * Реплей мира из (исходный снапшот, журнал команд, конечное время в часах).
+   * Команды применяются в порядке seq в те же моменты времени, что и в оригинале;
+   * между ними время двигается через advanceHours (макро-тики — по расписанию).
+   */
+  static replay(baseSnapshot, journal, targetHours, opts) {
+    const engine = Engine.restore(baseSnapshot, opts);
+    const list = (journal || []).slice().sort((a, b) => (a.seq || 0) - (b.seq || 0));
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i];
+      const t = Number.isFinite(c.t) ? c.t : engine.world.t;
+      if (t < engine.world.t) {
+        throw new Error('Реплей: команда #' + c.seq + ' идёт раньше текущего времени');
+      }
+      if (t > engine.world.t) engine.advanceHours(t - engine.world.t);
+      const payload = {};
+      for (const k in c) {
+        if (k === 'seq' || k === 't' || k === 'day' || k === 'type') continue;
+        payload[k] = c[k];
+      }
+      const res = engine.applyCommand(c.type, payload);
+      if (!res.ok) {
+        throw new Error('Реплей: команда #' + c.seq + ' (' + c.type + ') не применилась: ' + res.why);
+      }
+    }
+    if (Number.isFinite(targetHours) && targetHours > engine.world.t) {
+      engine.advanceHours(targetHours - engine.world.t);
+    }
+    return engine;
+  }
+
   /** Снимок мира (глубокая копия чистого состояния, без runtime-кэшей). */
   snapshot() {
     return serialize.clone(this.world);

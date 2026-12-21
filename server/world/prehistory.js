@@ -327,9 +327,14 @@ function civDistance(sim, A, B) {
   const pa = A.provinces;
   const pb = B.provinces;
   for (let i = 0; i < pa.length; i++) {
-    const ha = sim.sites[pa[i].siteId].hex;
+    const ha = sim.sites[pa[i].siteId];
     for (let j = 0; j < pb.length; j++) {
-      const d = sim.geo.hexDist(ha, sim.sites[pb[j].siteId].hex);
+      const hb = sim.sites[pb[j].siteId];
+      // кубические координаты, умноженные на 2 (заполняются при создании сайтов)
+      const dx = ha.cx - hb.cx, dz = ha.cz - hb.cz, dy = -dx - dz;
+      const ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy, az = dz < 0 ? -dz : dz;
+      const m = ax > ay ? ax : ay;
+      const d = (m > az ? m : az) / 2;
       if (d < best) best = d;
     }
   }
@@ -540,7 +545,7 @@ function makeSimPeace(sim, war, year, rng) {
 }
 
 /** Пограничные трения: близкие державы постепенно накапливают взаимные обиды. */
-function applyFriction(sim, year) {
+function applyFriction(sim, year, pairDist) {
   const civs = sim.civs;
   for (let i = 0; i < civs.length; i++) {
     const A = civs[i];
@@ -551,7 +556,7 @@ function applyFriction(sim, year) {
       if (simPairAtWar(sim, A.id, B.id)) continue;
       const key = A.id < B.id ? (A.id + ':' + B.id) : (B.id + ':' + A.id);
       if ((sim.tensions[key] || 0) >= 80) continue;
-      const d = civDistance(sim, A, B);
+      const d = pairDist ? pairDist(key, A, B) : civDistance(sim, A, B);
       if (d > sim.tune.frictionRange) continue;
       const chance = sim.tune.frictionChance * (1 + (A.speciesId !== B.speciesId ? 0.5 : 0) + A.ruler.traits.aggression * 0.8);
       if (!A.rng.chance(chance)) continue;
@@ -562,7 +567,14 @@ function applyFriction(sim, year) {
 }
 
 function tensionsAndWars(sim, year, preset) {
-  applyFriction(sim, year);
+  // Расстояния пар держав за один год переиспользуются трением и проверкой войны.
+  const distCache = new Map();
+  const pairDist = (key, A, B) => {
+    let d = distCache.get(key);
+    if (d === undefined) { d = civDistance(sim, A, B); distCache.set(key, d); }
+    return d;
+  };
+  applyFriction(sim, year, pairDist);
   const keys = Object.keys(sim.tensions);
   for (let ki = 0; ki < keys.length; ki++) {
     const key = keys[ki];
@@ -586,7 +598,7 @@ function tensionsAndWars(sim, year, preset) {
     if (year < (A.noWarUntil || 0) || year < (B.noWarUntil || 0)) { sim.tensions[key] = val * 0.94; continue; }
     const chance = clamp(((val - sim.tune.warMinTension) / 100) * sim.tune.warChanceBase * (0.5 + A.ruler.traits.aggression * 1.0) * preset.war, 0, 0.12);
     if (!A.rng.chance(chance)) { sim.tensions[key] = val * sim.tune.tensionDecay; continue; }
-    if (civDistance(sim, A, B) > sim.tune.warRange) { sim.tensions[key] = val * sim.tune.tensionDecay; continue; }
+    if (pairDist(key, A, B) > sim.tune.warRange) { sim.tensions[key] = val * sim.tune.tensionDecay; continue; }
     const aggA = A.agg || computeAggregates(sim, A);
     const aggB = B.agg || computeAggregates(sim, B);
     if (aggA.military < aggB.military * (0.65 - A.ruler.traits.aggression * 0.2)) {
@@ -1371,11 +1383,16 @@ function generatePrehistory(opts) {
   if (sites.length < minSites) {
     throw new Error('prehistory: слишком мало пригодных миров (' + sites.length + ', нужно ≥ ' + minSites + ')');
   }
+  const gcols = geo.galaxy.cols;
   for (let i = 0; i < sites.length; i++) {
     const s = sites[i];
     s.id = i; s.ownerId = 0; s.ruin = false; s.cradle = false;
     s.cap = planetMath.capFor(s.hab);
     s.foodBase = planetMath.foodBaseFor(s.typeKey);
+    // кубические координаты гекса ×2 — для быстрых расстояний в предыстории
+    const col = s.hex % gcols, row = (s.hex / gcols) | 0;
+    s.cx = 2 * col - row + (row & 1);
+    s.cz = 2 * row;
   }
 
   const spMin = sandbox ? SANDBOX.speciesMin : TUNE.speciesMin;

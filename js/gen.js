@@ -99,8 +99,13 @@
   }
 
   function hexDistance(c1, r1, c2, r2) {
-    const a = offsetToCube(c1, r1), b = offsetToCube(c2, r2);
-    return Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.z - b.z));
+    // Быстрая версия без объектов: кубические координаты, умноженные на 2.
+    const x1 = 2 * c1 - r1 + (r1 & 1), z1 = 2 * r1;
+    const x2 = 2 * c2 - r2 + (r2 & 1), z2 = 2 * r2;
+    const dx = x1 - x2, dz = z1 - z2, dy = -dx - dz;
+    const ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy, az = dz < 0 ? -dz : dz;
+    const m = ax > ay ? ax : ay;
+    return (m > az ? m : az) / 2;
   }
 
   const NEIGH = [[+1, 0], [0, -1], [-1, -1], [-1, 0], [-1, +1], [0, +1]];

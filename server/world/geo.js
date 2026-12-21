@@ -49,9 +49,40 @@ function buildGeo(seed) {
     return h === undefined ? 0 : h;
   }
 
-  function hexDist(h1, h2) {
+  // Кубические координаты гексов, умноженные на 2 (строятся лениво один раз).
+  // Быстрый hexDist без создания объектов и без деления на каждом вызове.
+  let cubeXArr = null;
+  let cubeZArr = null;
+  function ensureCube() {
+    if (cubeXArr) return;
     const cols = galaxy.cols;
-    return GEN.hexDistance(h1 % cols, (h1 / cols) | 0, h2 % cols, (h2 / cols) | 0);
+    const rows = galaxy.rows;
+    const n = cols * rows;
+    const cx = new Int16Array(n);
+    const cz = new Int16Array(n);
+    for (let r = 0; r < rows; r++) {
+      const base = r * cols;
+      const odd = r & 1;
+      for (let c = 0; c < cols; c++) {
+        cx[base + c] = 2 * c - r + odd;
+        cz[base + c] = 2 * r;
+      }
+    }
+    cubeXArr = cx;
+    cubeZArr = cz;
+  }
+
+  function hexDist(h1, h2) {
+    if (h1 === h2) return 0;
+    ensureCube();
+    const dx = cubeXArr[h1] - cubeXArr[h2];
+    const dz = cubeZArr[h1] - cubeZArr[h2];
+    const dy = -dx - dz;
+    const ax = dx < 0 ? -dx : dx;
+    const ay = dy < 0 ? -dy : dy;
+    const az = dz < 0 ? -dz : dz;
+    const m = ax > ay ? ax : ay;
+    return (m > az ? m : az) / 2;
   }
 
   /**

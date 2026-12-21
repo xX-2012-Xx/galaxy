@@ -32,6 +32,7 @@ function declareWar(ctx, world, attacker, defender, reason) {
     reason: reason || REASONS[0]
   };
   world.wars.push(war);
+  diplomacy.invalidateWarIndex(world);
   diplomacy.changeRel(world, attacker.id, defender.id, -30);
   world.stats.warsDeclared = (world.stats.warsDeclared || 0) + 1;
   const capB = defender.provinces[0] ? defender.provinces[0].name : null;
@@ -143,6 +144,7 @@ function tick(ctx, world, dtDays, dtYears) {
     const B = ctx.byId.get(war.b);
     if (!A || !B) {
       world.wars.splice(wi, 1);
+      diplomacy.invalidateWarIndex(world);
       continue;
     }
     const rng = rngFor(world.seed, 'war', war.id, world.tickSeq);
@@ -176,8 +178,22 @@ function tick(ctx, world, dtDays, dtYears) {
     if (Math.abs(war.scoreA) >= 45 || duration >= 120 || (duration >= 60 && rng.chance(0.25))) {
       makePeace(ctx, world, war);
       world.wars.splice(wi, 1);
+      diplomacy.invalidateWarIndex(world);
     }
   }
+}
+
+/** Принудительно завершить войну по id (команда «peace», реплей). */
+function endWar(ctx, world, warId) {
+  for (let i = world.wars.length - 1; i >= 0; i--) {
+    const war = world.wars[i];
+    if (war.id !== warId) continue;
+    makePeace(ctx, world, war);
+    world.wars.splice(i, 1);
+    diplomacy.invalidateWarIndex(world);
+    return { ok: true, warId };
+  }
+  return { ok: false, why: 'война не найдена: ' + warId };
 }
 
 /** Простейшая оценка силы для проверки/тестов. */
@@ -185,4 +201,4 @@ function strengthOf(p) {
   return (p.summary && p.summary.military) || 0;
 }
 
-module.exports = { tick, declareWar, makePeace, applyCasualties, strengthOf, REASONS };
+module.exports = { tick, declareWar, makePeace, endWar, applyCasualties, strengthOf, REASONS };

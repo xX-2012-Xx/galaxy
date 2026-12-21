@@ -32,20 +32,54 @@ function changeRel(world, a, b, delta) {
   return setRel(world, a, b, getRel(world, a, b) + delta);
 }
 
-function hasWar(world, a, b) {
-  for (let i = 0; i < world.wars.length; i++) {
-    const w = world.wars[i];
-    if ((w.a === a && w.b === b) || (w.a === b && w.b === a)) return true;
+// --- Кэш войн на тик (не сериализуется: хранится как невидимое свойство мира) ---
+// Перестраивается при смене массива world.wars (например, w.wars = filter(...))
+// и сбрасывается явно при изменении массива на месте.
+function buildWarIndex(world) {
+  const byA = new Map();
+  const ids = new Set();
+  const wars = world.wars || [];
+  function addPair(a, b) {
+    let row = byA.get(a);
+    if (!row) { row = new Set(); byA.set(a, row); }
+    row.add(b);
   }
-  return false;
+  for (let i = 0; i < wars.length; i++) {
+    const w = wars[i];
+    addPair(w.a, w.b);
+    addPair(w.b, w.a);
+    ids.add(w.a);
+    ids.add(w.b);
+  }
+  const idx = { byA, ids, ref: wars };
+  try {
+    Object.defineProperty(world, '_warIndex', { value: idx, configurable: true, writable: true, enumerable: false });
+  } catch (err) {
+    world._warIndex = idx;
+  }
+  return idx;
+}
+
+function warIndex(world) {
+  const idx = world._warIndex;
+  if (idx && idx.ref === world.wars) return idx;
+  return buildWarIndex(world);
+}
+
+function invalidateWarIndex(world) {
+  if (world && world._warIndex) {
+    try { delete world._warIndex; } catch (err) { world._warIndex = null; }
+  }
+  return world;
+}
+
+function hasWar(world, a, b) {
+  const row = warIndex(world).byA.get(a);
+  return !!(row && row.has(b));
 }
 
 function isAtWar(world, id) {
-  for (let i = 0; i < world.wars.length; i++) {
-    const w = world.wars[i];
-    if (w.a === id || w.b === id) return true;
-  }
-  return false;
+  return warIndex(world).ids.has(id);
 }
 
 /** Есть ли действующий договор типа type между a и b на день day. */
@@ -87,4 +121,7 @@ function pruneTreaties(world, day) {
   return removed;
 }
 
-module.exports = { clamp, getRel, setRel, changeRel, hasWar, isAtWar, hasTreaty, signTreaty, pruneTreaties };
+module.exports = {
+  clamp, getRel, setRel, changeRel, hasWar, isAtWar, hasTreaty, signTreaty, pruneTreaties,
+  warIndex, invalidateWarIndex
+};

@@ -4,13 +4,18 @@
    и исходному снапшоту мир воспроизводится детерминированно (реплей).
 
    Команды этапа 1 (административные/политические):
-     tax   { polityId, rate }   — задать ставку налога (0.08..0.42)
-     grant { polityId, amount } — начислить/списать казну (событие, награда)
+     tax      { polityId, rate }                 — ставка налога (0.08..0.42)
+     grant    { polityId, amount }               — начислить/списать казну
+     war      { attackerId, defenderId, reason? } — объявить войну
+     peace    { warId }                          — принудительный мир по войне
+     colonize { polityId }                       — основать колонию (если можно)
    ========================================================================== */
 'use strict';
 
 const diplomacy = require('./diplomacy.js');
 const events = require('./events.js');
+const wars = require('./wars.js');
+const expansion = require('./expansion.js');
 
 const clamp = diplomacy.clamp;
 
@@ -31,6 +36,26 @@ const HANDLERS = {
     p.treasury += amount;
     if (!Number.isFinite(p.treasury)) p.treasury = 0;
     return { ok: true };
+  },
+  war(world, ctx, cmd) {
+    const a = ctx.byId.get(cmd.attackerId);
+    const b = ctx.byId.get(cmd.defenderId);
+    if (!a || !b) return { ok: false, why: 'держава не найдена' };
+    if (a.id === b.id) return { ok: false, why: 'нельзя объявить войну самому себе' };
+    if (diplomacy.hasWar(world, a.id, b.id)) return { ok: false, why: 'уже воюют' };
+    const reason = typeof cmd.reason === 'string' && cmd.reason ? cmd.reason : wars.REASONS[0];
+    const war = wars.declareWar(ctx, world, a, b, reason);
+    return { ok: true, warId: war.id };
+  },
+  peace(world, ctx, cmd) {
+    const res = wars.endWar(ctx, world, cmd.warId);
+    if (!res.ok) return res;
+    return { ok: true };
+  },
+  colonize(world, ctx, cmd) {
+    const p = ctx.byId.get(cmd.polityId);
+    if (!p) return { ok: false, why: 'держава не найдена: ' + cmd.polityId };
+    return expansion.tryColonize(ctx, world, p) ? { ok: true } : { ok: false, why: 'колонизация невозможна' };
   }
 };
 
