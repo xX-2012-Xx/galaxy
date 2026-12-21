@@ -130,7 +130,7 @@ function createWorld(opts, geoOverride) {
     stats: {
       eventsTotal: 0, macroTicks: 0, warsDeclared: 0, battles: 0, peaces: 0,
       coloniesFounded: 0, techsLearned: 0, collapses: 0, splinters: 0,
-      elections: 0, rulerDeaths: 0, famines: 0
+      elections: 0, rulerDeaths: 0, famines: 0, unrests: 0
     }
   };
 
@@ -205,6 +205,8 @@ function createWorld(opts, geoOverride) {
       research: { targetIdx: -1, points: Math.round(rng.next() * 60) },
       summary: economy.emptySummary(),
       diplomacyCooldownUntilDay: 0,
+      crisisCooldownUntilDay: 0,
+      warWeariness: 0,
       lastColonyDay: -60,
       stats: { warsWon: 0, warsLost: 0, coloniesFounded: 0 },
       foundedDay: 0

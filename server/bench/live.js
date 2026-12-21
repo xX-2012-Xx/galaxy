@@ -128,6 +128,7 @@ function runSeed(seed, preset, days) {
     frontier: { start: free0, end: freeEnd },
     ruins: { start: ruins0, end: w.ruins.length },
     wars: { declared: s.warsDeclared - s0.warsDeclared, active: w.wars.length, battles: s.battles - s0.battles, peaces: s.peaces - s0.peaces },
+    unrests: s.unrests - s0.unrests,
     elections: s.elections - s0.elections,
     techs: s.techsLearned - s0.techsLearned,
     events: s.eventsTotal - s0.eventsTotal,
@@ -178,6 +179,7 @@ function collectReport(opts) {
       colonies: Math.round(avg((r) => r.provinces.colonies)),
       collapses: Math.round(avg((r) => r.polities.collapses)),
       splinters: Math.round(avg((r) => r.polities.splinters)),
+      unrests: Math.round(avg((r) => r.unrests)),
       elections: Math.round(avg((r) => r.elections)),
       techs: Math.round(avg((r) => r.techs)),
       events: Math.round(avg((r) => r.events)),
@@ -208,7 +210,7 @@ function printReport(rep) {
     ', прогон ' + perf.fmtMs(rep.timing.runMs) + ' (' + rep.timing.msPerDay + ' мс/день; 100 дней ≈ ' +
     perf.fmtMs(rep.timing.ms100) + '); макс. макро-шаг ' + perf.fmtMs(rep.timing.maxMacroMs));
   lines.push('  державы: ' + t.politiesEnd + ' к концу (распадов ' + t.collapses + ', осколков ' + t.splinters +
-    '); провинций ' + t.provincesEnd + ' (колоний основано ' + t.colonies + '); свободный фронтир ' + t.freeFrontierEnd);
+    ', смут ' + t.unrests + '); провинций ' + t.provincesEnd + ' (колоний основано ' + t.colonies + '); свободный фронтир ' + t.freeFrontierEnd);
   lines.push('  войны: объявлено ' + t.warsDeclared + ', в конце активно ' + t.warsActiveEnd + ', битв ' + t.battles +
     ', миров ' + t.peaces + '; выборов ' + t.elections + '; технологий открыто ' + t.techs);
   lines.push('  события: +' + t.events + ' (записей в Хронике к концу ~' + t.chronicleEnd + '); медианное население ' +
@@ -218,7 +220,7 @@ function printReport(rep) {
     lines.push('  • ' + r.seed + ': держав ' + r.polities.end + ', провинций ' + r.provinces.start + '→' + r.provinces.end +
       ', фронтир ' + r.frontier.start + '→' + r.frontier.end + ', руин ' + r.ruins.start + '→' + r.ruins.end +
       ', войн ' + r.wars.declared + ' (битв ' + r.wars.battles + ', миров ' + r.wars.peaces + '), колоний ' + r.provinces.colonies +
-      ', выборов ' + r.elections + ', событий ' + r.events + ', эпохи [' + r.eras.join(',') + ']' +
+      ', выборов ' + r.elections + ', смут ' + r.unrests + ', событий ' + r.events + ', эпохи [' + r.eras.join(',') + ']' +
       ', макс. шаг ' + r.maxMacroMs + ' мс, 100 дней ≈ ' + r.ms100 + ' мс' +
       (r.integrity.length ? ', ПРОБЛЕМЫ: ' + r.integrity.join('; ') : ''));
   }

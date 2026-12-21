@@ -165,6 +165,22 @@ test('prehistory: мир совместим с Engine (restore, 100 дней, с
   assert.ok(e.describe().stats.warsDeclared >= before.warsDeclared, 'войны не откатываются');
 });
 
+test('prehistory: живой мир после предыстории — смуты и кризисы без нарушений', () => {
+  const w = prehistory.generatePrehistory({ seed: 'live-1', preset: 'balanced' });
+  const e = Engine.restore(serialize.stringify(w));
+  const s0 = JSON.parse(JSON.stringify(e.world.stats));
+  for (let i = 0; i < 10; i++) {
+    e.advanceDays(100);
+    checkInvariants(e);
+  }
+  const st = e.world.stats;
+  assert.ok(st.warsDeclared - s0.warsDeclared > 0, 'в мире идут войны');
+  assert.ok(st.unrests - s0.unrests > 0, 'случаются внутренние смуты');
+  assert.ok(st.splinters - s0.splinters >= 1, 'провинции отделяются');
+  assert.ok(st.collapses - s0.collapses >= 1, 'слабые державы распадаются');
+  assert.ok(e.world.ruins.length > w.ruins.length, 'распад оставляет руины');
+});
+
 test('prehistory: CLI (одиночный прогон, пакетный режим, JSON)', () => {
   const file = path.join(os.tmpdir(), 'galaxy-prehistory-test-' + process.pid + '.json');
   try {

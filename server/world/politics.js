@@ -78,22 +78,37 @@ function updatePolity(ctx, world, p, dtDays, dtYears) {
   const s = p.summary;
   if (!s) return;
 
-  // Целевая стабильность: процветание, налоги, война, перерасширение, легитимность.
-  let target = 0.52;
+  // Военная усталость: копится на войне и медленно спадает в мире.
+  // Затяжные и чередующиеся войны подрывают порядок (см. ниже).
+  let wear = p.warWeariness || 0;
+  if (s.atWar) wear = Math.min(0.9, wear + dtYears * 1.1);
+  else wear = Math.max(0, wear - dtYears * 0.6);
+  p.warWeariness = wear;
+
+  // Целевая стабильность: процветание, налоги, война, усталость,
+  // перерасширение, долг, легитимность.
+  let target = 0.5;
   target -= s.foodStress * 0.8;
-  target += p.treasury >= 0 ? 0.04 : -0.22;
-  target -= Math.max(0, p.taxRate - 18) * 0.015;          // налог выше 18% давит на порядок
-  target += p.taxRate < 12 ? 0.02 : 0;
-  target -= Math.max(0, s.adminLoad - 1) * 0.25;
-  target += s.atWar ? -0.1 : 0;
+  if (p.treasury >= 0) target += 0.03;
+  else {
+    const debtYears = (-p.treasury) / Math.max(1, s.incomeYear);
+    target -= 0.14 + Math.min(0.24, debtYears * 0.12);
+  }
+  target -= Math.max(0, p.taxRate - 0.18) * 1.5;           // налог выше 18% давит на порядок
+  target += p.taxRate < 0.12 ? 0.02 : 0;
+  target -= Math.max(0, s.adminLoad - 1) * 0.30;           // перерасширение
+  target += s.atWar ? -0.08 : 0;
+  target -= wear * 0.26;                                    // усталость от войн
   target += (p.legitimacy - 0.5) * 0.4;
   target += (p.ruler.traits.competence - 0.5) * 0.08;
-  target += (p.techMods.stability || 0) * 0.5;
+  target += (p.techMods.stability || 0) * 0.25;
   target = clamp(target, 0.05, 0.95);
 
   const k = 1 - Math.exp(-dtDays / 40);
   p.stability = clamp(p.stability + (target - p.stability) * k, 0, 1);
-  p.legitimacy = clamp(p.legitimacy + (0.55 - p.legitimacy) * k * 0.2, 0, 1);
+  // Легитимность сама возвращается к норме, но на войне и в долгах — медленнее.
+  const legRate = (s.atWar || p.treasury < 0) ? 0.07 : 0.2;
+  p.legitimacy = clamp(p.legitimacy + (0.55 - p.legitimacy) * k * legRate, 0, 1);
 
   // Голод: вероятность растёт с нехваткой еды.
   if (s.foodStress > 0.12) {
@@ -106,6 +121,36 @@ function updatePolity(ctx, world, p, dtDays, dtYears) {
         sig: 4, actors: [p.id], place: p.provinces[0] ? p.provinces[0].name : null,
         text: 'Голод в ' + p.name + ': нехватка еды уносит людей и подрывает порядок.',
         extra: { polityId: p.id }
+      });
+    }
+  }
+
+  // Внутренние смуты: при слабеющем порядке вспыхивают волнения, заговоры и
+  // бунты — они ещё сильнее роняют стабильность и могут довести до отделения.
+  if (p.stability < 0.42 && day >= (p.crisisCooldownUntilDay || 0)) {
+    const rngU = rngFor(world.seed, 'unrest', p.id, world.tickSeq);
+    const sev = clamp((0.42 - p.stability) / 0.42, 0, 1);
+    if (rngU.chance(clamp(0.06 + sev * 0.6, 0, 0.42))) {
+      const kind = rngU.pick(['unrest', 'riot', 'plot']);
+      const drop = 0.04 + rngU.next() * 0.05 + sev * 0.04;
+      p.stability = clamp(p.stability - drop, 0, 1);
+      p.legitimacy = clamp(p.legitimacy - (0.03 + rngU.next() * 0.05), 0, 1);
+      let text;
+      if (kind === 'riot') {
+        for (let i = 0; i < p.provinces.length; i++) p.provinces[i].pop *= 0.985;
+        text = 'Бунты в ' + p.name + ': толпы на улицах, порядок трещит по швам.';
+      } else if (kind === 'plot') {
+        const loss = Math.min(Math.max(0, p.treasury) * 0.08, 4000);
+        p.treasury -= loss;
+        text = 'Заговор в ' + p.name + ': приближённые плетут интриги, доверие к власти тает.';
+      } else {
+        text = 'Смута в ' + p.name + ': недовольство выливается в волнения, порядок слабеет.';
+      }
+      p.crisisCooldownUntilDay = day + rngU.range(65, 120);
+      world.stats.unrests = (world.stats.unrests || 0) + 1;
+      events.emit(world, 'unrest', {
+        sig: 4, actors: [p.id], place: p.provinces[0] ? p.provinces[0].name : null,
+        text, extra: { polityId: p.id, kind }
       });
     }
   }
@@ -137,6 +182,7 @@ function splinterPolity(ctx, world, p, rng) {
   const ruler = rulers.createRuler(rng, sp, gov, day);
   const treasury = Math.max(200, Math.min(p.treasury * 0.12, 5000));
   p.treasury -= treasury;
+  p.crisisCooldownUntilDay = day + 180;
   prov.kind = 'capital';
 
   const np = {
@@ -157,6 +203,8 @@ function splinterPolity(ctx, world, p, rng) {
     research: { targetIdx: -1, points: 0 },
     summary: economy.emptySummary(),
     diplomacyCooldownUntilDay: day + 90,
+    crisisCooldownUntilDay: day + 120,
+    warWeariness: 0,
     lastColonyDay: day,
     stats: { warsWon: 0, warsLost: 0, coloniesFounded: 0 },
     foundedDay: day
@@ -226,11 +274,18 @@ function crisis(ctx, world, dtDays, dtYears) {
     const p = list[i];
     if (!ctx.byId.has(p.id)) continue;
     const rng = rngFor(world.seed, 'crisis', p.id, world.tickSeq);
-    if (p.stability < 0.22 && p.provinces.length > 1 && rng.chance(0.35)) {
-      splinterPolity(ctx, world, p, rng);
-      continue;
+    const stab = p.stability;
+    if (stab < 0.28 && p.provinces.length > 1) {
+      const ch = Math.min(0.45, 0.12 + (0.28 - stab) * 1.2);
+      if (rng.chance(ch)) {
+        splinterPolity(ctx, world, p, rng);
+        continue;
+      }
     }
-    if (p.stability < 0.1 && rng.chance(0.3)) collapsePolity(ctx, world, p, rng);
+    if (stab < 0.15) {
+      const ch = Math.min(0.4, 0.08 + (0.15 - stab) * 1.5);
+      if (rng.chance(ch)) collapsePolity(ctx, world, p, rng);
+    }
   }
 }
 

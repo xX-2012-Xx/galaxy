@@ -51,7 +51,7 @@ function decide(ctx, world, p) {
   // --- 1. Налоговая ставка под текущую ситуацию ---
   if (p.treasury < 0 || s.balanceYear < 0) p.taxRate = clamp(p.taxRate + 0.02, 0.08, 0.42);
   else if (p.stability < 0.55 && p.taxRate > 0.1) p.taxRate = clamp(p.taxRate - 0.02, 0.08, 0.42);
-  else if (p.taxRate > 0.2 && p.treasury > s.expensesYear * 2) p.taxRate = clamp(p.taxRate - 0.01, 0.08, 0.42);
+  else if (p.taxRate > 0.12 && p.treasury > s.expensesYear * 2) p.taxRate = clamp(p.taxRate - 0.01, 0.08, 0.42);
   else if (p.taxRate < 0.16 && p.treasury > s.expensesYear) p.taxRate = clamp(p.taxRate + 0.01, 0.08, 0.42);
   p.taxRate = round3(p.taxRate);
 
@@ -122,6 +122,7 @@ function decide(ctx, world, p) {
 
   if (day < (p.diplomacyCooldownUntilDay || 0)) return;
   if (p.stability <= 0.42 || s.balanceYear <= 0) return;
+  if ((p.warWeariness || 0) > 0.3) return;
 
   let target = null;
   let bestScore = 0;

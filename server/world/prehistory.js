@@ -1037,6 +1037,8 @@ function finalize(sim) {
       },
       summary: economy.emptySummary(),
       diplomacyCooldownUntilDay: 0,
+      crisisCooldownUntilDay: 0,
+      warWeariness: 0,
       lastColonyDay: Math.max(-60, (civ.lastColonyYear || -1) > 0 ? Math.round(civ.lastColonyYear * DAYS) : -60),
       stats: {
         warsWon: civ.stats.warsWon || 0,
@@ -1377,7 +1379,7 @@ function generatePrehistory(opts) {
     stats: {
       eventsTotal: 0, macroTicks: 0, warsDeclared: 0, battles: 0, peaces: 0,
       coloniesFounded: 0, techsLearned: 0, collapses: 0, splinters: 0,
-      elections: 0, rulerDeaths: 0, famines: 0, shocks: 0, relics: 0, civReborn: 0
+      elections: 0, rulerDeaths: 0, famines: 0, shocks: 0, relics: 0, civReborn: 0, unrests: 0
     }
   };
   sim.world = world;

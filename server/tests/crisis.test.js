@@ -10,6 +10,23 @@ const tech = require('../world/tech.js');
 const diplomacy = require('../world/diplomacy.js');
 const { rngFor } = require('../engine/rng.js');
 
+test('politics: ставка налога в долях — высокая давит на стабильность, низкая бережёт', () => {
+  const low = Engine.create({ seed: 'tax-1', polities: 8 });
+  const high = Engine.create({ seed: 'tax-1', polities: 8 });
+  const pl = low.world.polities[0];
+  const ph = high.world.polities[0];
+  pl.taxRate = 0.10;
+  ph.taxRate = 0.40;
+  pl.stability = 0.5;
+  ph.stability = 0.5;
+  pl.treasury = 50000;
+  ph.treasury = 50000;
+  politics.updatePolity(low.ctx, low.world, pl, 10, 10 / 365);
+  politics.updatePolity(high.ctx, high.world, ph, 10, 10 / 365);
+  assert.ok(pl.stability > 0.5, 'низкий налог поднимает стабильность');
+  assert.ok(ph.stability < 0.5, 'высокий налог роняет стабильность');
+});
+
 test('crisis: отделение колонии и распад державы с руинами', () => {
   const e = Engine.create({ seed: 'crisis-1', polities: 8 });
   const w = e.world;
