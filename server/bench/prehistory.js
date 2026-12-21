@@ -4,7 +4,8 @@
 
    Запуск:
      node server/bench/prehistory.js [--seeds=50] [--preset=balanced|all]
-                                     [--years=3000] [--json]
+                                     [--years=3000] [--sandbox] [--json]
+     node server/bench/prehistory.js --sandbox --seeds=20 --preset=all
 
    Код выхода 2, если хотя бы один сид нарушил целевые диапазоны.
    ========================================================================== */
@@ -62,7 +63,8 @@ function collectReport(opts) {
   for (const p of presets) {
     if (!prehistory.PRESETS[p]) throw new Error('Неизвестный пресет: ' + p);
   }
-  const prefix = o.seedPrefix ? String(o.seedPrefix) : 'hist';
+  const sandbox = !!o.sandbox;
+  const prefix = o.seedPrefix ? String(o.seedPrefix) : (sandbox ? 'sb' : 'hist');
 
   const started = perf.nowMs();
   const byPreset = {};
@@ -78,7 +80,7 @@ function collectReport(opts) {
     for (let i = 1; i <= seeds; i++) {
       const seed = prefix + '-' + i;
       const t0 = perf.nowMs();
-      const world = prehistory.generatePrehistory({ seed, preset, years });
+      const world = prehistory.generatePrehistory({ seed, preset, years, sandbox });
       const ms = perf.nowMs() - t0;
       sumMs += ms;
       if (ms > maxPresetMs) maxPresetMs = ms;
@@ -109,6 +111,7 @@ function collectReport(opts) {
     when: new Date().toISOString(),
     node: process.version,
     years,
+    sandbox,
     presets,
     seedsPerPreset: seeds,
     totalSeeds,
@@ -131,9 +134,11 @@ function fmtRange(s) {
 
 function printReport(rep) {
   const lines = [];
-  lines.push('Пакетные метрики предыстории: Node ' + rep.node + ', лет ' + rep.years +
+  lines.push((rep.sandbox ? 'Пакетные метрики мини-песочниц: ' : 'Пакетные метрики предыстории: ') +
+    'Node ' + rep.node + ', лет ' + rep.years +
     ', сидов на пресет ' + rep.seedsPerPreset + ', всего ' + rep.totalSeeds +
     ', время ' + rep.timing.totalSec + ' с');
+  const targetsName = rep.sandbox ? 'цели песочницы' : 'цели этапа 1';
   for (const preset of rep.presets) {
     const b = rep.byPreset[preset];
     const s = b.summary;
@@ -159,7 +164,7 @@ function printReport(rep) {
       }
       if (b.violationSeeds.length > 10) lines.push('    … ещё ' + (b.violationSeeds.length - 10));
     } else {
-      lines.push('  цели этапа 1: OK (' + b.seeds + '/' + b.seeds + ')');
+      lines.push('  ' + targetsName + ': OK (' + b.seeds + '/' + b.seeds + ')');
     }
   }
   lines.push('');
@@ -174,7 +179,8 @@ function main(argv) {
     seeds: num(args.seeds, 50),
     preset: args.preset || 'balanced',
     years: num(args.years, prehistory.TUNE.years),
-    seedPrefix: args['seed-prefix'] || 'hist'
+    seedPrefix: args['seed-prefix'] || (args.sandbox ? 'sb' : 'hist'),
+    sandbox: !!args.sandbox
   });
   if (args.json) console.log(JSON.stringify(report, null, 2));
   else printReport(report);

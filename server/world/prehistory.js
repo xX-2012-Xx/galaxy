@@ -36,6 +36,38 @@ const clamp = diplomacy.clamp;
 const DEFAULT_REGION = { col: 30, row: 30, cols: 60, rows: 60 };
 const PRESET_KEYS = ['balanced', 'trade', 'faith', 'dynasties', 'machines', 'frontiers'];
 
+// Мини-песочницы: маленький участок карты (12×12 гексов), 3–5 видов и 1–2
+// космических. Нужны, чтобы быстро прорабатывать механики (войны, кризисы,
+// экономику, колонизацию), не гоняя весь мир на 45 держав. Большой мир
+// позже собирается из таких участков.
+const SANDBOX = {
+  region: { col: 30, row: 30, cols: 12, rows: 12 },
+  sampleStars: 600,
+  speciesMin: 3, speciesMax: 5,
+  cosmicMin: 1, cosmicMax: 2,
+  waves: 3,                  // 3 волны смут — как в большой предыстории
+  era5Slots: 1,              // один прорыв в эпоху 5 на песочницу
+  leaderSlots: 1,            // «передовая» держава года — одна
+  cradleMinDist: 3,          // колыбели ближе, чем в большом мире (там 5)
+  maxPolities: 6,            // мягкий потолок числа держав
+  // Расстояния сжаты под регион 12×12 (максимум ~13 гексов).
+  colonyRange: 6,
+  contactRange: 3,
+  frictionRange: 3,
+  warRange: 10
+};
+
+function sandboxTune() {
+  return Object.assign({}, TUNE, {
+    sampleStars: SANDBOX.sampleStars,
+    maxPolities: SANDBOX.maxPolities,
+    colonyRange: SANDBOX.colonyRange,
+    contactRange: SANDBOX.contactRange,
+    frictionRange: SANDBOX.frictionRange,
+    warRange: SANDBOX.warRange
+  });
+}
+
 // Стартовые параметры исторического прогона (калибруются метриками/тестами).
 const TUNE = {
   sampleStars: 2000,
@@ -171,14 +203,15 @@ function choosePrehistGov(rng, species, preset, drive) {
   return rng.weighted(pairs, (p) => p[1])[0];
 }
 
-function pickCradleSites(sites, count, rng, geo) {
+function pickCradleSites(sites, count, rng, geo, minStart) {
   const order = [];
   for (let i = 0; i < sites.length; i++) order.push(i);
   rng.shuffle(order);
   const chosen = [];
   const taken = {};
+  const baseDist = minStart > 0 ? minStart : 5;
   for (let pass = 0; pass < 3 && chosen.length < count; pass++) {
-    const minDist = pass === 0 ? 5 : pass === 1 ? 3 : 0;
+    const minDist = pass === 0 ? baseDist : pass === 1 ? Math.min(3, baseDist) : 0;
     for (let oi = 0; oi < order.length && chosen.length < count; oi++) {
       const idx = order[oi];
       if (taken[idx]) continue;
@@ -197,8 +230,8 @@ function pickCradleSites(sites, count, rng, geo) {
   return chosen;
 }
 
-function makeShockSchedule(rng, years) {
-  const waves = 3 + rng.int(2);                    // 3 или 4 волны
+function makeShockSchedule(rng, years, wavesOverride) {
+  const waves = wavesOverride || (3 + rng.int(2)); // 3 или 4 волны
   const lastAgo = 120 + rng.int(280);              // 120–399 лет назад
   const last = years - lastAgo;
   // Опорные доли от последней волны: ранние волны бьют по молодым колониям,
@@ -393,7 +426,7 @@ function researchCiv(sim, civ, year, agg, preset) {
   const sp = sim.speciesById.get(civ.speciesId);
   const m = civ.techMods;
   const science = agg.pop * 0.006 * (0.6 + 0.4 * civ.stability) * (1 + m.science) * sp.mods.science
-    * (1 + civ.ruler.traits.competence * 0.15) * TUNE.historicalScale * preset.science * civ.drive;
+    * (1 + civ.ruler.traits.competence * 0.15) * sim.tune.historicalScale * preset.science * civ.drive;
   if (civ.research.targetIdx == null || civ.research.targetIdx < 0) {
     civ.research.targetIdx = chooseHistTarget(sim, civ, agg);
   }
@@ -408,7 +441,7 @@ function researchCiv(sim, civ, year, agg, preset) {
       civ.research.targetIdx = chooseHistTarget(sim, civ, agg);
       continue;
     }
-    const lateCost = (sim.era5Discovered || 0) > 0 ? TUNE.finalEraCost : TUNE.firstEraCost;
+    const lateCost = (sim.era5Discovered || 0) > 0 ? sim.tune.finalEraCost : sim.tune.firstEraCost;
     const cost = node.cost * (node.era >= 5 ? lateCost : 1);
     if (civ.research.points < cost) break;
     civ.research.points -= cost;
@@ -494,7 +527,7 @@ function makeSimPeace(sim, war, year, rng) {
     A.rivals[B.id] = Math.max(A.rivals[B.id] || 0, 10);
     B.rivals[A.id] = Math.max(B.rivals[A.id] || 0, 10);
   }
-  const cool = TUNE.warTruceYears + A.rng.int(TUNE.warTruceYears);
+  const cool = sim.tune.warTruceYears + A.rng.int(sim.tune.warTruceYears);
   A.noWarUntil = Math.max(A.noWarUntil || 0, year + cool);
   B.noWarUntil = Math.max(B.noWarUntil || 0, year + cool);
   sim.world.stats.peaces = (sim.world.stats.peaces || 0) + 1;
@@ -519,10 +552,10 @@ function applyFriction(sim, year) {
       const key = A.id < B.id ? (A.id + ':' + B.id) : (B.id + ':' + A.id);
       if ((sim.tensions[key] || 0) >= 80) continue;
       const d = civDistance(sim, A, B);
-      if (d > TUNE.frictionRange) continue;
-      const chance = TUNE.frictionChance * (1 + (A.speciesId !== B.speciesId ? 0.5 : 0) + A.ruler.traits.aggression * 0.8);
+      if (d > sim.tune.frictionRange) continue;
+      const chance = sim.tune.frictionChance * (1 + (A.speciesId !== B.speciesId ? 0.5 : 0) + A.ruler.traits.aggression * 0.8);
       if (!A.rng.chance(chance)) continue;
-      addTension(sim, A.id, B.id, (TUNE.frictionRange + 1 - d) * TUNE.frictionPerHex + A.rng.int(3));
+      addTension(sim, A.id, B.id, (sim.tune.frictionRange + 1 - d) * sim.tune.frictionPerHex + A.rng.int(3));
     }
   }
   void year;
@@ -536,7 +569,7 @@ function tensionsAndWars(sim, year, preset) {
     let val = sim.tensions[key];
     if (val == null) continue;
     if (val < 16) {
-      val *= TUNE.tensionDecay;
+      val *= sim.tune.tensionDecay;
       if (val < 1.5) delete sim.tensions[key];
       else sim.tensions[key] = val;
       continue;
@@ -547,13 +580,13 @@ function tensionsAndWars(sim, year, preset) {
     const A = sim.byId.get(aId);
     const B = sim.byId.get(bId);
     if (!A || !B || !A.alive || !B.alive) { delete sim.tensions[key]; continue; }
-    if (simPairAtWar(sim, aId, bId)) { sim.tensions[key] = val * TUNE.tensionDecay; continue; }
+    if (simPairAtWar(sim, aId, bId)) { sim.tensions[key] = val * sim.tune.tensionDecay; continue; }
     if (simCivAtWar(sim, A.id)) { sim.tensions[key] = val * 0.9; continue; }
-    if (val < TUNE.warMinTension) { sim.tensions[key] = val * TUNE.tensionDecay; continue; }
+    if (val < sim.tune.warMinTension) { sim.tensions[key] = val * sim.tune.tensionDecay; continue; }
     if (year < (A.noWarUntil || 0) || year < (B.noWarUntil || 0)) { sim.tensions[key] = val * 0.94; continue; }
-    const chance = clamp(((val - TUNE.warMinTension) / 100) * TUNE.warChanceBase * (0.5 + A.ruler.traits.aggression * 1.0) * preset.war, 0, 0.12);
-    if (!A.rng.chance(chance)) { sim.tensions[key] = val * TUNE.tensionDecay; continue; }
-    if (civDistance(sim, A, B) > TUNE.warRange) { sim.tensions[key] = val * TUNE.tensionDecay; continue; }
+    const chance = clamp(((val - sim.tune.warMinTension) / 100) * sim.tune.warChanceBase * (0.5 + A.ruler.traits.aggression * 1.0) * preset.war, 0, 0.12);
+    if (!A.rng.chance(chance)) { sim.tensions[key] = val * sim.tune.tensionDecay; continue; }
+    if (civDistance(sim, A, B) > sim.tune.warRange) { sim.tensions[key] = val * sim.tune.tensionDecay; continue; }
     const aggA = A.agg || computeAggregates(sim, A);
     const aggB = B.agg || computeAggregates(sim, B);
     if (aggA.military < aggB.military * (0.65 - A.ruler.traits.aggression * 0.2)) {
@@ -620,7 +653,7 @@ function ruinSite(sim, site, civ, prov, year, rng, cause) {
     pop: Math.round(prov.pop || 0),
     cause
   });
-  if (era >= 3 && rng.chance(TUNE.relicChance)) {
+  if (era >= 3 && rng.chance(sim.tune.relicChance)) {
     const rel = {
       id: w.nextRelicId++,
       name: 'Реликвия «' + names.rootWord(rng) + '»',
@@ -673,7 +706,7 @@ function spawnSplinter(sim, parent, prov, year, rng, restore) {
     ruler, dynasty: ruler.dynasty, wealth, taxRate: 0.19, militaryShare: 0.33,
     stability: 0.5, legitimacy: 0.52, rivals: {}, stats: { warsWon: 0, warsLost: 0, coloniesFounded: 0 },
     foundedYear: year, lastColonyYear: -999, alive: true, agg: null, summary: null,
-    noWarUntil: year + TUNE.warTruceYears + rng.int(TUNE.warTruceYears),
+    noWarUntil: year + sim.tune.warTruceYears + rng.int(sim.tune.warTruceYears),
     lastSplinterYear: -999, spacefaring: isRestorer,
     rng: rngFor(sim.seed, 'ph-civ', id)
   };
@@ -692,7 +725,7 @@ function spawnSplinter(sim, parent, prov, year, rng, restore) {
 }
 
 function splinterSim(sim, civ, year, rng) {
-  if (sim.civs.length >= TUNE.maxPolities) return null;
+  if (sim.civs.length >= sim.tune.maxPolities) return null;
   const provs = civ.provinces;
   let idx = -1;
   for (let i = provs.length - 1; i >= 1; i--) {
@@ -768,7 +801,7 @@ function collapseSim(sim, civ, year, rng) {
       taxRate: 0.16, militaryShare: 0.3, stability: 0.55, legitimacy: 0.55, rivals: {},
       stats: { warsWon: 0, warsLost: 0, coloniesFounded: 0 },
       foundedYear: year, lastColonyYear: -999, alive: true, agg: null, summary: null,
-      noWarUntil: year + TUNE.warTruceYears * 2, lastSplinterYear: -999, spacefaring: false, rng: rngCiv
+      noWarUntil: year + sim.tune.warTruceYears * 2, lastSplinterYear: -999, spacefaring: false, rng: rngCiv
     };
     sim.civs.push(nc);
     sim.byId.set(id, nc);
@@ -788,16 +821,16 @@ function collapseSim(sim, civ, year, rng) {
 function tryColonizeSim(sim, civ, year, agg, rng) {
   if (!civ.spacefaring || civ.drive < 0.5) return false; // колонизируют только «звёздные» державы
   if (!tech.knows(civ.techMask, 'colony')) return false;
-  if (agg.atWar || agg.adminLoad > 1.25 || agg.pop < TUNE.colonyMinPop || civ.wealth < TUNE.colonyMinWealth) return false;
-  if (year < civ.lastColonyYear + TUNE.colonyCooldown) return false;
-  if (!rng.chance(TUNE.colonyChance)) return false;
+  if (agg.atWar || agg.adminLoad > 1.25 || agg.pop < sim.tune.colonyMinPop || civ.wealth < sim.tune.colonyMinWealth) return false;
+  if (year < civ.lastColonyYear + sim.tune.colonyCooldown) return false;
+  if (!rng.chance(sim.tune.colonyChance)) return false;
   const sites = sim.sites;
   const owned = [];
   for (let i = 0; i < civ.provinces.length; i++) owned.push(sites[civ.provinces[i].siteId]);
   let best = -1;
-  let bestD = TUNE.colonyRange + 1;
+  let bestD = sim.tune.colonyRange + 1;
   for (let pass = 0; pass < 2 && best < 0; pass++) {
-    const range = pass === 0 ? TUNE.colonyRange : TUNE.colonyRange * 2 + 4;
+    const range = pass === 0 ? sim.tune.colonyRange : sim.tune.colonyRange * 2 + 4;
     bestD = range + 1;
     for (let i = 0; i < sites.length; i++) {
       const s = sites[i];
@@ -818,12 +851,12 @@ function tryColonizeSim(sim, civ, year, agg, rng) {
   for (let i = 0; i < sites.length; i++) {
     const s = sites[i];
     if (!s.ownerId || s.ownerId === civ.id) continue;
-    if (sim.byId.has(s.ownerId) && sim.geo.hexDist(s.hex, site.hex) <= TUNE.contactRange && near.indexOf(s.ownerId) < 0) near.push(s.ownerId);
+    if (sim.byId.has(s.ownerId) && sim.geo.hexDist(s.hex, site.hex) <= sim.tune.contactRange && near.indexOf(s.ownerId) < 0) near.push(s.ownerId);
   }
-  for (let i = 0; i < near.length; i++) addTension(sim, civ.id, near[i], TUNE.tensionPerContact + rng.int(10));
+  for (let i = 0; i < near.length; i++) addTension(sim, civ.id, near[i], sim.tune.tensionPerContact + rng.int(10));
 
   site.ownerId = civ.id;
-  civ.wealth -= TUNE.colonyCost;
+  civ.wealth -= sim.tune.colonyCost;
   let donor = civ.provinces[0];
   for (let i = 1; i < civ.provinces.length; i++) if (civ.provinces[i].pop > donor.pop) donor = civ.provinces[i];
   const take = Math.min(2500, Math.max(0, donor.pop - 5000));
@@ -856,7 +889,7 @@ function updateCiv(sim, civ, year, shock, preset) {
       const next = pr.pop * (1 - loss);
       if (next > 50) pr.pop = next;
     }
-    const risk = clamp(shock.severity * TUNE.shockColonyRisk * (0.7 + Math.max(0, agg.adminLoad - 1) * 0.6), 0.05, 0.95);
+    const risk = clamp(shock.severity * sim.tune.shockColonyRisk * (0.7 + Math.max(0, agg.adminLoad - 1) * 0.6), 0.05, 0.95);
     for (let i = civ.provinces.length - 1; i >= 1; i--) {
       if (!rng.chance(risk)) continue;
       const prov = civ.provinces.splice(i, 1)[0];
@@ -864,7 +897,7 @@ function updateCiv(sim, civ, year, shock, preset) {
       civ.stability = clamp(civ.stability - 0.04, 0, 1);
       civ.legitimacy = clamp(civ.legitimacy - 0.03, 0, 1);
       const wantRestore = sim.restoreLeft > 0 && year < sim.lastShockYear - 10;
-      if ((wantRestore || rng.chance(TUNE.shockSplinterShare)) && sim.civs.length < TUNE.maxPolities) {
+      if ((wantRestore || rng.chance(sim.tune.shockSplinterShare)) && sim.civs.length < sim.tune.maxPolities) {
         let restore = false;
         if (wantRestore) { restore = true; sim.restoreLeft--; }
         spawnSplinter(sim, civ, prov, year, rng, restore);
@@ -917,10 +950,10 @@ function updateCiv(sim, civ, year, shock, preset) {
   if (!agg.atWar && civ.stability > 0.4) tryColonizeSim(sim, civ, year, agg, rng);
 
   // 7. Кризисы вне смуты (в смуту дополнительно бьёт паника выше)
-  if (civ.stability < 0.20 && civ.provinces.length > 1 && year >= civ.lastSplinterYear + TUNE.splinterCooldown && rng.chance(TUNE.splinterChance)) {
+  if (civ.stability < 0.20 && civ.provinces.length > 1 && year >= civ.lastSplinterYear + sim.tune.splinterCooldown && rng.chance(sim.tune.splinterChance)) {
     if (splinterSim(sim, civ, year, rng)) civ.lastSplinterYear = year;
   }
-  if (civ.alive && civ.stability < 0.08 && rng.chance(TUNE.collapseChance)) {
+  if (civ.alive && civ.stability < 0.08 && rng.chance(sim.tune.collapseChance)) {
     collapseSim(sim, civ, year, rng);
   }
 
@@ -940,7 +973,8 @@ function updateYear(sim, year, shock, preset) {
   }
   ranked.sort((a, b) => (b[0] - a[0]) || (a[1] - b[1]));
   const leaders = {};
-  for (let i = 0; i < ranked.length && i < 2; i++) leaders[ranked[i][1]] = true;
+  const leaderSlots = sim.sandbox ? SANDBOX.leaderSlots : 2;
+  for (let i = 0; i < ranked.length && i < leaderSlots; i++) leaders[ranked[i][1]] = true;
   sim.era5Leaders = leaders;
 
   const list = sim.civs.slice();
@@ -1010,10 +1044,10 @@ function finalize(sim) {
     for (const key in civ.rivals) {
       const rid = +key;
       const weight = civ.rivals[key] || 0;
-      if (rid !== civ.id && sim.byId.has(rid) && weight >= TUNE.rivalKeepWeight) rivalPairs.push([rid, weight]);
+      if (rid !== civ.id && sim.byId.has(rid) && weight >= sim.tune.rivalKeepWeight) rivalPairs.push([rid, weight]);
     }
     rivalPairs.sort((a, b) => (b[1] - a[1]) || (a[0] - b[0]));
-    const rivals = rivalPairs.slice(0, TUNE.maxRivals).map((x) => x[0]).sort((a, b) => a - b);
+    const rivals = rivalPairs.slice(0, sim.tune.maxRivals).map((x) => x[0]).sort((a, b) => a - b);
 
     const mask = civ.techMask >>> 0;
     const polity = {
@@ -1060,7 +1094,7 @@ function finalize(sim) {
     economy.computePolity(ctx0, w, p, 0, 0);
     // Казна к открытию мира — разумный запас, а не все накопления за 3000 лет:
     // иначе державы начинают живой прогон с миллионами и мгновенно всё скупают.
-    const reserveCap = Math.min(TUNE.treasuryMax, Math.max(2000, p.summary.incomeYear * TUNE.treasuryYears));
+    const reserveCap = Math.min(sim.tune.treasuryMax, Math.max(2000, p.summary.incomeYear * sim.tune.treasuryYears));
     p.treasury = Math.max(0, Math.min(p.treasury, Math.round(reserveCap)));
     const idx = p.research.targetIdx;
     if (idx == null || idx < 0 || !tech.NODES[idx] || tech.has(p.techMask, idx)) {
@@ -1148,8 +1182,9 @@ function finalize(sim) {
     speciesTotal: sim.species.length,
     cosmicSpeciesIds: sim.cosmicSpeciesIds,
     cosmicCount: sim.cosmicCount,
-    historicalScale: TUNE.historicalScale,
-    tune: { colonyRange: TUNE.colonyRange, shockDuration: TUNE.shockDuration }
+    sandbox: !!sim.sandbox,
+    historicalScale: sim.tune.historicalScale,
+    tune: { colonyRange: sim.tune.colonyRange, shockDuration: sim.tune.shockDuration }
   };
 
   w.stats.eventsTotal = w.chronicle.length;
@@ -1207,6 +1242,7 @@ function prehistoryMetrics(world) {
   const hegemonShare = totalProv > 0 ? round3(maxProv / totalProv) : 0;
   const n = Math.max(1, polities.length);
   return {
+    sandbox: !!(world.history && world.history.sandbox),
     species: world.species.length,
     cosmicSpecies: cosmic,
     spacefaringSpecies,
@@ -1247,23 +1283,43 @@ const TARGETS = {
   cosmicMin: 2, cosmicMax: 4,
   majorMin: 5, majorMax: 10,
   minorMin: 20, minorMax: 40,
-  politiesMax: 50,
+  politiesMin: 1, politiesMax: 50,
   era5Min: 1, era5Max: 2,
   shareEra2to4Min: 0.7,
   hegemonMax: 0.35,
   wavesMin: 3, wavesMax: 4,
   collapseAgoMin: 120, collapseAgoMax: 400,
-  ruinsMin: 5, relicsMin: 1, enemiesMin: 3
+  ruinsMin: 5, relicsMin: 1, enemiesMin: 3,
+  legendsMin: 1, frontierMin: 1
+};
+
+// Цели мини-песочницы (12×12 гексов, 3–6 держав, 1–2 космических вида).
+// Они не заменяют цели большой предыстории, а проверяют, что маленький
+// участок получается полноценным: есть державы, руины, фронтир и кризисы.
+const SANDBOX_TARGETS = {
+  speciesMin: 3, speciesMax: 6,
+  cosmicMin: 1, cosmicMax: 2,
+  majorMin: 0, majorMax: 6,
+  minorMin: 0, minorMax: 6,
+  politiesMin: 3, politiesMax: 6,
+  era5Min: 0, era5Max: 1,
+  shareEra2to4Min: 0.2,
+  hegemonMax: 0.8,
+  wavesMin: 2, wavesMax: 4,
+  collapseAgoMin: 120, collapseAgoMax: 400,
+  ruinsMin: 2, relicsMin: 0, enemiesMin: 1,
+  legendsMin: 1, frontierMin: 10
 };
 
 function metricViolations(m, world) {
   const out = [];
-  const T = TARGETS;
+  const isSandbox = !!(m.sandbox || (world && world.history && world.history.sandbox));
+  const T = isSandbox ? SANDBOX_TARGETS : TARGETS;
   if (m.species < T.speciesMin || m.species > T.speciesMax) out.push('видов ' + m.species + ' (нужно ' + T.speciesMin + '–' + T.speciesMax + ')');
   if (m.cosmicSpecies < T.cosmicMin || m.cosmicSpecies > T.cosmicMax) out.push('космических видов ' + m.cosmicSpecies + ' (нужно ' + T.cosmicMin + '–' + T.cosmicMax + ')');
   if (m.major < T.majorMin || m.major > T.majorMax) out.push('крупных держав ' + m.major + ' (нужно ' + T.majorMin + '–' + T.majorMax + ')');
   if (m.minor < T.minorMin || m.minor > T.minorMax) out.push('малых держав ' + m.minor + ' (нужно ' + T.minorMin + '–' + T.minorMax + ')');
-  if (m.polities > T.politiesMax) out.push('всего держав ' + m.polities + ' (максимум ' + T.politiesMax + ')');
+  if (m.polities < T.politiesMin || m.polities > T.politiesMax) out.push('всего держав ' + m.polities + ' (нужно ' + T.politiesMin + '–' + T.politiesMax + ')');
   if (m.era5Count < T.era5Min || m.era5Count > T.era5Max) out.push('эпоха 5 у ' + m.era5Count + ' держав (нужно ' + T.era5Min + '–' + T.era5Max + ')');
   if (m.shareEra2to4 < T.shareEra2to4Min) out.push('доля эпох 2–4 ' + m.shareEra2to4 + ' (нужно ≥ ' + T.shareEra2to4Min + ')');
   if (m.hegemonShare > T.hegemonMax) out.push('доля гегемона ' + m.hegemonShare + ' (максимум ' + T.hegemonMax + ')');
@@ -1272,8 +1328,8 @@ function metricViolations(m, world) {
   if (m.ruins < T.ruinsMin) out.push('руин ' + m.ruins + ' (нужно ≥ ' + T.ruinsMin + ')');
   if (m.relics < T.relicsMin) out.push('реликвий ' + m.relics + ' (нужно ≥ ' + T.relicsMin + ')');
   if (m.ancientEnemies < T.enemiesMin) out.push('держав с древними врагами ' + m.ancientEnemies + ' (нужно ≥ ' + T.enemiesMin + ')');
-  if (m.legends < 1) out.push('нет легенд');
-  if (m.frontierFree < 1) out.push('пустой фронтир');
+  if (m.legends < T.legendsMin) out.push('нет легенд');
+  if (m.frontierFree < T.frontierMin) out.push('пустой фронтир');
   if (world) {
     for (const p of world.polities) {
       if (tech.knows(p.techMask, 'gravgen')) {
@@ -1291,19 +1347,30 @@ function metricViolations(m, world) {
 function generatePrehistory(opts) {
   const o = opts || {};
   const seed = String(o.seed == null ? 'history-1' : o.seed);
+  const sandbox = !!o.sandbox;
   const presetKey = PRESETS[o.preset] ? o.preset : 'balanced';
   const preset = PRESETS[presetKey];
+  const tune = sandbox ? sandboxTune() : TUNE;
   const years = o.years > 0 ? Math.round(o.years) : TUNE.years;
   const geo = geoMod.createGeo(seed);
+  const defaultRegion = sandbox ? SANDBOX.region : DEFAULT_REGION;
   const region = o.region
     ? { col: o.region.col, row: o.region.row, cols: o.region.cols, rows: o.region.rows }
-    : { col: DEFAULT_REGION.col, row: DEFAULT_REGION.row, cols: DEFAULT_REGION.cols, rows: DEFAULT_REGION.rows };
-  const baseRng = rngFor(seed, 'ph', presetKey, years, region.cols, region.rows);
-  const starBudget = o.sampleStars || TUNE.sampleStars;
+    : { col: defaultRegion.col, row: defaultRegion.row, cols: defaultRegion.cols, rows: defaultRegion.rows };
+  const baseRng = sandbox
+    ? rngFor(seed, 'ph-sandbox', presetKey, years, region.cols, region.rows)
+    : rngFor(seed, 'ph', presetKey, years, region.cols, region.rows);
+  const starBudget = o.sampleStars || tune.sampleStars;
 
   const sites = geo.sampleHabitableInRegion(
-    rngFor(seed, 'ph-sites', region.cols, region.rows, starBudget), region, starBudget);
-  if (sites.length < 120) throw new Error('prehistory: слишком мало пригодных миров (' + sites.length + ')');
+    sandbox
+      ? rngFor(seed, 'ph-sandbox-sites', region.cols, region.rows, starBudget)
+      : rngFor(seed, 'ph-sites', region.cols, region.rows, starBudget),
+    region, starBudget);
+  const minSites = sandbox ? 40 : 120;
+  if (sites.length < minSites) {
+    throw new Error('prehistory: слишком мало пригодных миров (' + sites.length + ', нужно ≥ ' + minSites + ')');
+  }
   for (let i = 0; i < sites.length; i++) {
     const s = sites[i];
     s.id = i; s.ownerId = 0; s.ruin = false; s.cradle = false;
@@ -1311,10 +1378,15 @@ function generatePrehistory(opts) {
     s.foodBase = planetMath.foodBaseFor(s.typeKey);
   }
 
-  let speciesCount = Math.round(o.speciesCount || (TUNE.speciesMin + baseRng.int(TUNE.speciesMax - TUNE.speciesMin + 1)));
-  speciesCount = clamp(speciesCount, 6, Math.min(12, sites.length - 10));
-  const cosmicCount = clamp(2 + baseRng.int(3), 2, Math.max(2, Math.min(4, speciesCount - 2)));
-  const cradleIdx = pickCradleSites(sites, speciesCount, baseRng, geo);
+  const spMin = sandbox ? SANDBOX.speciesMin : TUNE.speciesMin;
+  const spMax = sandbox ? SANDBOX.speciesMax : TUNE.speciesMax;
+  let speciesCount = Math.round(o.speciesCount || (spMin + baseRng.int(spMax - spMin + 1)));
+  speciesCount = clamp(speciesCount, sandbox ? 3 : 6, Math.min(sandbox ? 6 : 12, sites.length - 10));
+  const cosmicCount = sandbox
+    ? clamp(1 + baseRng.int(2), SANDBOX.cosmicMin,
+      Math.max(SANDBOX.cosmicMin, Math.min(SANDBOX.cosmicMax, speciesCount - 1)))
+    : clamp(2 + baseRng.int(3), 2, Math.max(2, Math.min(4, speciesCount - 2)));
+  const cradleIdx = pickCradleSites(sites, speciesCount, baseRng, geo, sandbox ? SANDBOX.cradleMinDist : 5);
   const usedNames = {};
   const speciesList = [];
   for (let k = 0; k < speciesCount; k++) {
@@ -1339,14 +1411,15 @@ function generatePrehistory(opts) {
     seed, years, preset, presetKey, geo, region, sites, species: speciesList,
     speciesById: new Map(), drive, cosmicSpeciesIds: cosmicIds, cosmicCount,
     ctx: null, civs: [], byId: new Map(), tensions: {}, wars: [], shocks: [],
-    nextCivId: 0, nextWarId: 1, world: null, currentShock: null, timeline: []
+    nextCivId: 0, nextWarId: 1, world: null, currentShock: null, timeline: [],
+    sandbox, tune
   };
   for (const sp of speciesList) sim.speciesById.set(sp.id, sp);
   sim.ctx = { speciesById: sim.speciesById };
 
   const world = {
     schema: CONST.SCHEMA,
-    name: o.name || CONST.WORLD_NAME,
+    name: o.name || (sandbox ? 'Галактика 14400: мини-песочница' : CONST.WORLD_NAME),
     seed,
     mode: 'live',
     t: 0,
@@ -1362,7 +1435,7 @@ function generatePrehistory(opts) {
     settings: {
       polities: 0, region, macroIntervalDays: CONST.MACRO_INTERVAL_DAYS,
       diplomacyRange: CONST.DIPLOMACY_RANGE, frontierRange: CONST.FRONTIER_RANGE,
-      preset: presetKey
+      preset: presetKey, sandbox
     },
     species: speciesList,
     polities: [],
@@ -1383,13 +1456,15 @@ function generatePrehistory(opts) {
     }
   };
   sim.world = world;
-  sim.shocks = makeShockSchedule(baseRng, years);
+  sim.shocks = makeShockSchedule(baseRng, years, sandbox ? SANDBOX.waves : null);
   sim.lastShockYear = sim.shocks[sim.shocks.length - 1].year;
-  sim.era5Slots = 2;
+  sim.era5Slots = sandbox ? SANDBOX.era5Slots : 2;
   sim.era5Discovered = 0;
   // Сколько осколков ранних смут станет новыми крупными державами:
   // чем меньше космических видов, тем больше «восстановившихся» осколков.
-  sim.restoreLeft = cosmicCount <= 2 ? 4 : cosmicCount === 3 ? 3 : 2;
+  sim.restoreLeft = sandbox
+    ? (cosmicCount <= 1 ? 2 : 1)
+    : (cosmicCount <= 2 ? 4 : cosmicCount === 3 ? 3 : 2);
 
   // Первые народы
   for (let k = 0; k < speciesCount; k++) {
@@ -1463,7 +1538,30 @@ function generatePrehistory(opts) {
   return world;
 }
 
+/** Мини-песочница: та же предыстория, но на маленьком участке 12×12. */
+function generateSandbox(opts) {
+  return generatePrehistory(Object.assign({}, opts || {}, { sandbox: true }));
+}
+
+/** Несколько независимых мини-песочниц (prefix-1 … prefix-N). */
+function generateSandboxSet(opts) {
+  const o = opts || {};
+  const count = Math.max(1, Math.round(o.count || 4));
+  const prefix = o.seedPrefix || 'sandbox';
+  const out = [];
+  for (let i = 1; i <= count; i++) {
+    out.push(generateSandbox({
+      seed: prefix + '-' + i,
+      preset: o.preset,
+      years: o.years,
+      timeline: o.timeline
+    }));
+  }
+  return out;
+}
+
 module.exports = {
-  generatePrehistory, prehistoryMetrics, metricViolations, TARGETS,
-  PRESETS, PRESET_KEYS, TUNE, DEFAULT_REGION
+  generatePrehistory, generateSandbox, generateSandboxSet,
+  prehistoryMetrics, metricViolations, TARGETS, SANDBOX_TARGETS,
+  PRESETS, PRESET_KEYS, TUNE, SANDBOX, DEFAULT_REGION
 };

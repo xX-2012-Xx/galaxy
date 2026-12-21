@@ -5,7 +5,7 @@
 
    Запуск:
      node server/bench/live.js [--seeds=5] [--preset=balanced] [--days=1000]
-                               [--seed-prefix=live] [--json]
+                               [--sandbox] [--seed-prefix=live] [--json]
 
    Код выхода 2, если нарушена целостность или бюджет.
    ========================================================================== */
@@ -68,9 +68,9 @@ function medians(arr) {
   return a[Math.floor(a.length / 2)];
 }
 
-function runSeed(seed, preset, days) {
+function runSeed(seed, preset, days, sandbox) {
   const t0 = perf.nowMs();
-  const world = prehistory.generatePrehistory({ seed, preset });
+  const world = prehistory.generatePrehistory({ seed, preset, sandbox });
   const genMs = perf.nowMs() - t0;
   const text = serialize.stringify(world);
   const t1 = perf.nowMs();
@@ -146,11 +146,12 @@ function collectReport(opts) {
   const days = Math.max(10, Math.round(num(o.days, 1000)));
   const preset = o.preset && o.preset !== true ? String(o.preset) : 'balanced';
   if (!prehistory.PRESETS[preset]) throw new Error('Неизвестный пресет: ' + preset);
-  const prefix = o.seedPrefix ? String(o.seedPrefix) : 'live';
+  const sandbox = !!o.sandbox;
+  const prefix = o.seedPrefix ? String(o.seedPrefix) : (sandbox ? 'sb-live' : 'live');
 
   const started = perf.nowMs();
   const rows = [];
-  for (let i = 1; i <= seeds; i++) rows.push(runSeed(prefix + '-' + i, preset, days));
+  for (let i = 1; i <= seeds; i++) rows.push(runSeed(prefix + '-' + i, preset, days, sandbox));
   const totalSec = perf.round1((perf.nowMs() - started) / 1000);
 
   const sum = (f) => rows.reduce((a, r) => a + f(r), 0);
@@ -161,7 +162,7 @@ function collectReport(opts) {
   return {
     when: new Date().toISOString(),
     node: process.version,
-    preset, days, seeds,
+    preset, days, seeds, sandbox,
     totalSec,
     timing: {
       genMs: avg((r) => r.genMs),
@@ -204,7 +205,8 @@ function collectReport(opts) {
 function printReport(rep) {
   const t = rep.totals;
   const lines = [];
-  lines.push('Живой прогон миров из предыстории: Node ' + rep.node + ', пресет ' + rep.preset +
+  lines.push((rep.sandbox ? 'Живой прогон мини-песочниц: ' : 'Живой прогон миров из предыстории: ') +
+    'Node ' + rep.node + ', пресет ' + rep.preset +
     ', сидов ' + rep.seeds + ', дней ' + rep.days + ', всего ' + rep.totalSec + ' с');
   lines.push('  время на сид: предыстория ' + perf.fmtMs(rep.timing.genMs) + ', restore ' + perf.fmtMs(rep.timing.restoreMs) +
     ', прогон ' + perf.fmtMs(rep.timing.runMs) + ' (' + rep.timing.msPerDay + ' мс/день; 100 дней ≈ ' +
@@ -233,7 +235,8 @@ function main(argv) {
     seeds: num(args.seeds, 5),
     preset: args.preset || 'balanced',
     days: num(args.days, 1000),
-    seedPrefix: args['seed-prefix'] || 'live'
+    seedPrefix: args['seed-prefix'] || (args.sandbox ? 'sb-live' : 'live'),
+    sandbox: !!args.sandbox
   });
   if (args.json) console.log(JSON.stringify(report, null, 2));
   else printReport(report);

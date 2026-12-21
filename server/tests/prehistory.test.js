@@ -181,6 +181,85 @@ test('prehistory: живой мир после предыстории — сму
   assert.ok(e.world.ruins.length > w.ruins.length, 'распад оставляет руины');
 });
 
+test('sandbox: мини-песочница — детерминизм, цели, структура и набор участков', () => {
+  const w1 = prehistory.generateSandbox({ seed: 'sb-1', preset: 'balanced' });
+  const w2 = prehistory.generateSandbox({ seed: 'sb-1', preset: 'balanced' });
+  assert.strictEqual(serialize.sha1(serialize.stringify(w1)), serialize.sha1(serialize.stringify(w2)), 'детерминизм по сиду');
+  assert.strictEqual(w1.history.sandbox, true, 'флаг песочницы в истории');
+  assert.strictEqual(w1.settings.sandbox, true, 'флаг песочницы в настройках');
+  assert.deepStrictEqual(w1.settings.region, prehistory.SANDBOX.region, 'регион 12×12');
+
+  const cases = [
+    ['sb-1', 'balanced'],
+    ['sb-2', 'trade'],
+    ['sb-3', 'machines'],
+    ['sb-4', 'frontiers']
+  ];
+  for (const [seed, preset] of cases) {
+    const w = prehistory.generateSandbox({ seed, preset });
+    const m = prehistory.prehistoryMetrics(w);
+    const v = prehistory.metricViolations(m, w);
+    assert.strictEqual(v.length, 0, seed + '/' + preset + ': ' + v.join('; '));
+    assert.ok(m.species >= 3 && m.species <= 6, 'видов 3–6');
+    assert.ok(m.cosmicSpecies >= 1 && m.cosmicSpecies <= 2, 'космических видов 1–2');
+    assert.strictEqual(m.spacefaringSpecies, m.cosmicSpecies, 'все космические виды вышли в космос');
+    assert.ok(m.polities >= 3 && m.polities <= 6, 'держав 3–6');
+    assert.strictEqual(m.waves, prehistory.SANDBOX.waves, 'волн смут — 3');
+    assert.ok(m.ruins >= 2 && m.legends >= 1 && m.frontierFree >= 10, 'есть руины, легенды и фронтир');
+    for (const p of w.polities) {
+      assert.ok(!tech.knows(p.techMask, 'gravgen'), 'gravgen ни у кого нет');
+    }
+  }
+
+  const set = prehistory.generateSandboxSet({ count: 3, preset: 'balanced', seedPrefix: 'sb-set' });
+  assert.strictEqual(set.length, 3, 'набор из трёх участков');
+  assert.deepStrictEqual(set.map((w) => w.seed), ['sb-set-1', 'sb-set-2', 'sb-set-3'], 'сиды участков');
+  for (const w of set) assert.strictEqual(w.history.sandbox, true, 'каждый участок — песочница');
+});
+
+test('sandbox: живой мир песочницы совместим с Engine (restore, 1000 дней, целостность)', () => {
+  const w = prehistory.generateSandbox({ seed: 'sb-live-1', preset: 'balanced' });
+  const e = Engine.restore(serialize.stringify(w));
+  checkInvariants(e);
+  assert.strictEqual(e.world.t, w.t);
+  const before = e.describe().stats;
+  for (let i = 0; i < 10; i++) {
+    e.advanceDays(100);
+    checkInvariants(e);
+  }
+  const after = e.describe().stats;
+  assert.ok(after.warsDeclared > before.warsDeclared, 'в песочнице идут войны');
+  assert.ok(after.coloniesFounded > before.coloniesFounded, 'основываются колонии');
+  assert.ok(e.metrics.maxMacroMs < 50, 'макро-шаг укладывается в бюджет');
+  const back = Engine.restore(e.snapshotText());
+  checkInvariants(back);
+  assert.deepStrictEqual(back.describe().stats, after);
+});
+
+test('sandbox: CLI (одиночный прогон, пакетный режим, JSON)', () => {
+  const file = path.join(os.tmpdir(), 'galaxy-sandbox-test-' + process.pid + '.json');
+  try {
+    const r1 = runCli(['prehistory', '--sandbox', '--seed=cli-sb-1', '--preset=balanced', '--out=' + file]);
+    assert.strictEqual(r1.status, 0, r1.stderr);
+    assert.ok(fs.existsSync(file), 'снапшот песочницы сохранён');
+    assert.ok(r1.stdout.includes('Мини-песочница:'), 'есть сводка песочницы');
+    assert.ok(r1.stdout.includes('Цели песочницы: OK'), 'цели песочницы выполнены');
+
+    const r2 = runCli(['prehistory', '--sandbox', '--seeds=3', '--no-save']);
+    assert.strictEqual(r2.status, 0, r2.stderr);
+    assert.ok(r2.stdout.includes('Итого: 3 сид'), 'пакетный режим песочницы');
+    assert.ok(r2.stdout.includes('мини-песочница'), 'пометка песочницы');
+
+    const r3 = runCli(['prehistory', '--sandbox', '--seed=cli-sb-2', '--json', '--no-save']);
+    assert.strictEqual(r3.status, 0, r3.stderr);
+    const parsed = JSON.parse(r3.stdout);
+    assert.strictEqual(parsed.sandbox, true, 'JSON помечает песочницу');
+    assert.strictEqual(parsed.metrics.polities >= 3, true);
+  } finally {
+    if (fs.existsSync(file)) fs.unlinkSync(file);
+  }
+});
+
 test('prehistory: CLI (одиночный прогон, пакетный режим, JSON)', () => {
   const file = path.join(os.tmpdir(), 'galaxy-prehistory-test-' + process.pid + '.json');
   try {

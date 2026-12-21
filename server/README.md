@@ -121,6 +121,24 @@ node server/bench/live.js --seeds=5 --preset=balanced --days=1000
 державы/провинции/колонии/войны/выборы/смуты/кризисы/эпохи и проверку бюджетов
 (100 дней ≤ 10 с, макро-шаг ≤ 50 мс).
 
+### Мини-песочницы: быстрая отладка механик
+
+Вместо полного мира 60×60 на 45 держав механики удобно проверять на маленьких
+участках: 12×12 гексов, 3–5 видов (1–2 космических), 6 держав, 3 волны смут.
+
+```powershell
+node server/cli.js prehistory --sandbox --seed=sb-1 --preset=balanced
+node server/cli.js run --file=server/out/sandbox-sb-1.json --days=1000
+node server/bench/prehistory.js --sandbox --seeds=20 --preset=all
+node server/bench/live.js --sandbox --seeds=5 --preset=balanced --days=1000
+```
+
+Песочница считается ~50 мс (в 5–6 раз быстрее полной предыстории), живёт 1000
+дней за ~2–10 мс, а снапшот занимает ~65 КБ. `--sandbox --seeds=N` (и
+`generateSandboxSet` в коде) даёт сразу несколько независимых участков.
+Флаг песочницы сохраняется в мире (`history.sandbox`), поэтому `run`/`show`/
+`chronicle` работают с ней так же, как с большим миром.
+
 ### 7. Прогнать живой мир после предыстории
 
 ```powershell
@@ -174,8 +192,12 @@ node server/cli.js show --file=server/out/prehistory-history-1.json
   6 тематических пресетов: `balanced`, `trade`, `faith`, `dynasties`, `machines`,
   `frontiers`. Типичный результат: 6–7 крупных + 29–40 малых держав, эпоха 5 у
   1–2 передовых, `gravgen` ни у кого, ~300–700 свободных миров фронтира.
-- **CLI:** `new`, `prehistory`, `run`, `show`, `chronicle`, `metrics`, `bench`,
-  `help`.
+- **Мини-песочницы (`--sandbox`):** тот же генератор предыстории на участке
+  12×12 гексов: 3–5 видов (1–2 космических), 3 волны смут, 6 держав, 1 эпоха 5;
+  ~50 мс/сид, снапшот ~65 КБ. Свои цели `SANDBOX_TARGETS`; `generateSandbox`,
+  `generateSandboxSet`, `--seeds=N`. Живёт в `Engine` так же, как большой мир.
+- **CLI:** `new`, `prehistory` (в т.ч. `--sandbox`), `run`, `show`, `chronicle`,
+  `metrics`, `bench`, `help`.
 
 ### Чего пока нет (следующие итерации)
 
@@ -216,11 +238,11 @@ server/
     simulate.js           — порядок подсистем на макро-тике
     context.js            — runtime-контекст (география, индексы) — не сериализуется
     world.js              — создание мира из сида
-    prehistory.js         — генератор предыстории на 3000 лет, пресеты, метрики и цели
+    prehistory.js         — генератор предыстории на 3000 лет, мини-песочницы, пресеты, метрики и цели
     describe.js           — описание/форматирование мира для CLI
   bench/bench.js          — бенчмарки и проверка бюджетов
-  bench/prehistory.js     — пакетные метрики предыстории на 50–100 сидах × пресеты
-  bench/live.js           — живой прогон миров из предыстории на 100–1000 дней (отчёт)
+  bench/prehistory.js     — пакетные метрики предыстории/песочниц на 50–100 сидах × пресеты
+  bench/live.js           — живой прогон миров из предыстории/песочниц на 100–1000 дней (отчёт)
   tests/                  — тесты (RNG, мир, снапшот, детерминизм, 100 дней, предыстория, кризисы, войны, CLI)
   docs/perf.md            — замеры и приёмы оптимизации
   docs/decisions.md       — реестр решений и отклонений от свода
@@ -263,10 +285,12 @@ server/
 ## Проверки
 
 ```powershell
-node server/tests/run.js                # 21 тест: RNG, мир, снапшот, детерминизм, 100 дней, предыстория, кризисы, войны, CLI
+node server/tests/run.js                # 26 тестов: RNG, мир, снапшот, детерминизм, 100 дней, предыстория, песочницы, кризисы, войны, CLI
 node server/bench/bench.js              # бенчмарк живого движка + проверка бюджетов
 node server/bench/prehistory.js --seeds=50 --preset=all   # метрики предыстории на 300 сидах
 node server/bench/live.js --seeds=5 --days=1000           # живой прогон миров из предыстории
+node server/bench/prehistory.js --sandbox --seeds=20 --preset=all   # метрики мини-песочниц (120 участков)
+node server/bench/live.js --sandbox --seeds=5 --days=1000           # живой прогон мини-песочниц
 node node_modules/eslint/bin/eslint.js server   # линтер только серверного кода
 ```
 

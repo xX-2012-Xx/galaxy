@@ -98,13 +98,14 @@ function cmdPrehistory(args) {
   if (!pre.PRESETS[preset]) {
     throw new Error('Неизвестный пресет предыстории: ' + preset + ' (доступны: ' + pre.PRESET_KEYS.join(', ') + ')');
   }
+  const sandbox = !!args.sandbox;
   const years = Math.max(50, Math.round(num(args.years, pre.TUNE.years)));
-  const seed = args.seed && args.seed !== true ? String(args.seed) : 'history-1';
+  const seed = args.seed && args.seed !== true ? String(args.seed) : (sandbox ? 'sb-1' : 'history-1');
   const seedCount = args.seeds != null ? Math.max(1, Math.round(num(args.seeds, 10))) : 0;
 
   // Пакетный прогон по сидам: метрики и проверка целевых диапазонов.
   if (seedCount > 0) {
-    const prefix = args['seed-prefix'] && args['seed-prefix'] !== true ? String(args['seed-prefix']) : 'history';
+    const prefix = args['seed-prefix'] && args['seed-prefix'] !== true ? String(args['seed-prefix']) : (sandbox ? 'sb' : 'history');
     const rows = [];
     let totalMs = 0;
     let maxMs = 0;
@@ -112,7 +113,7 @@ function cmdPrehistory(args) {
     for (let i = 1; i <= seedCount; i++) {
       const s = prefix + '-' + i;
       const t0 = perf.nowMs();
-      const world = pre.generatePrehistory({ seed: s, preset, years });
+      const world = pre.generatePrehistory({ seed: s, preset, years, sandbox });
       const ms = perf.nowMs() - t0;
       totalMs += ms;
       if (ms > maxMs) maxMs = ms;
@@ -130,12 +131,13 @@ function cmdPrehistory(args) {
     }
     if (args.json) {
       console.log(JSON.stringify({
-        preset, years, seeds: seedCount,
+        preset, years, seeds: seedCount, sandbox,
         summary: { avgMs: perf.round1(totalMs / seedCount), maxMs: perf.round1(maxMs), budgetMs: 15000, seedsWithViolations: violations },
         rows
       }, null, 2));
     } else {
-      console.log('Итого: ' + seedCount + ' сид(ов) · пресет ' + preset + ' · ' + years + ' лет · среднее ' +
+      console.log('Итого: ' + seedCount + ' сид(ов) · пресет ' + preset + ' · ' + years + ' лет' +
+        (sandbox ? ' · мини-песочница' : '') + ' · среднее ' +
         perf.fmtMs(totalMs / seedCount) + ' · максимум ' + perf.fmtMs(maxMs) + ' (бюджет 15 с/сид)' +
         ' · нарушений целей: ' + violations + (violations ? '' : ' · OK'));
     }
@@ -144,7 +146,7 @@ function cmdPrehistory(args) {
   }
 
   const t0 = perf.nowMs();
-  const world = pre.generatePrehistory({ seed, preset, years, timeline: !!args.timeline });
+  const world = pre.generatePrehistory({ seed, preset, years, timeline: !!args.timeline, sandbox });
   const ms = perf.nowMs() - t0;
   const m = pre.prehistoryMetrics(world);
   const violations = pre.metricViolations(m, world);
@@ -154,12 +156,12 @@ function cmdPrehistory(args) {
   if (!args['no-save']) {
     const outFile = args.out && args.out !== true ? String(args.out)
       : (args.save && args.save !== true ? String(args.save)
-        : defaultFile('prehistory-' + seed + (preset !== 'balanced' ? '-' + preset : '')));
+        : defaultFile((sandbox ? 'sandbox-' : 'prehistory-') + seed + (preset !== 'balanced' ? '-' + preset : '')));
     saved = saveText(text, outFile);
   }
   if (args.json) {
     console.log(JSON.stringify({
-      seed, preset, years, t: world.t, ms: perf.round1(ms), saved: saved || null,
+      seed, preset, years, sandbox, t: world.t, ms: perf.round1(ms), saved: saved || null,
       violations, metrics: m, waves: world.history.waves, history: world.history
     }, null, 2));
     return;
@@ -167,7 +169,7 @@ function cmdPrehistory(args) {
 
   const engine = Engine.restore(text);
   console.log(formatWorld(engine.describe()));
-  console.log('Предыстория: ' + years + ' лет · пресет «' + pre.PRESETS[preset].title + '» (' + preset + ')' +
+  console.log((sandbox ? 'Мини-песочница' : 'Предыстория') + ': ' + years + ' лет · пресет «' + pre.PRESETS[preset].title + '» (' + preset + ')' +
     ' · волн: ' + world.history.waves.length +
     ' · последний коллапс: год ' + world.history.lastCollapseYear + ' (' + world.history.lastCollapseAgo + ' лет назад)');
   for (let i = 0; i < world.history.waves.length; i++) {
@@ -190,8 +192,8 @@ function cmdPrehistory(args) {
     ' · эпохи ' + [0, 1, 2, 3, 4, 5].map((e) => e + ':' + (m.byEra[e] || 0)).join(' ') +
     ' · руин ' + m.ruins + ', реликвий ' + m.relics + ', фронтир ' + m.frontierFree +
     ' · древних врагов ' + m.ancientEnemies + ' · событий ' + m.chronicle);
-  console.log('Цели этапа 1: ' + (violations.length ? 'НАРУШЕНИЯ — ' + violations.join('; ') : 'OK'));
-  console.log('Расчёт предыстории: ' + perf.fmtMs(ms) + ' (бюджет 15 с/сид)' +
+  console.log((sandbox ? 'Цели песочницы: ' : 'Цели этапа 1: ') + (violations.length ? 'НАРУШЕНИЯ — ' + violations.join('; ') : 'OK'));
+  console.log((sandbox ? 'Расчёт песочницы' : 'Расчёт предыстории') + ': ' + perf.fmtMs(ms) + ' (бюджет 15 с/сид)' +
     (saved ? ' · снапшот: ' + saved + ' (' + Math.round(fs.statSync(saved).size / 1024) + ' КБ)' : ' · снапшот не сохранён'));
 }
 
@@ -288,10 +290,11 @@ function help() {
     '  new [--seed=proto-1] [--polities=16] [--macro-days=10] [--out=файл]',
     '      создать мир из сида, вывести сводку и сохранить снапшот',
     '  prehistory [--seed=history-1] [--preset=balanced] [--years=3000] [--save=файл] [--out=файл]',
-    '             [--json] [--timeline] [--no-save] [--seeds=10] [--seed-prefix=history]',
+    '             [--json] [--timeline] [--no-save] [--seeds=10] [--seed-prefix=history] [--sandbox]',
     '      сгенерировать предысторию ~3000 лет и мир, готовый для run;',
     '      пресеты: ' + ['balanced', 'trade', 'faith', 'dynasties', 'machines', 'frontiers'].join(', ') + ';',
-    '      с --seeds=N — пакетная проверка метрик на N сидах с проверкой целевых диапазонов',
+    '      с --seeds=N — пакетная проверка метрик на N сидах с проверкой целевых диапазонов;',
+    '      с --sandbox — мини-песочница 12×12 (3–6 держав, 1–2 космических вида) для быстрой отладки механик',
     '  run --file=файл [--days=100] [--save=файл] [--quiet]',
     '      прогнать N игровых дней без игроков и показать итог',
     '  show --file=файл [--json]',
@@ -303,7 +306,8 @@ function help() {
     '  bench [--polities=16] [--days=100] [--seeds=3] [--json]',
     '      замеры производительности (RNG, галактика, создание мира, прогон)',
     '',
-    'Пример: node server/cli.js new --seed=proto-1 --polities=16 && node server/cli.js run --file=server/out/proto-1.json --days=100'
+    'Пример: node server/cli.js new --seed=proto-1 --polities=16 && node server/cli.js run --file=server/out/proto-1.json --days=100',
+    'Песочница: node server/cli.js prehistory --sandbox --seed=sb-1 && node server/cli.js run --file=server/out/sandbox-sb-1.json --days=1000'
   ].join('\n'));
 }
 
