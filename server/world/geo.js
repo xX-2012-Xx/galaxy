@@ -96,6 +96,54 @@ function createGeo(seed) {
     return out;
   }
 
+  /**
+   * Для предыстории: берёт случайные звёзды внутри региона (starBudget штук)
+   * и возвращает все пригодные миры среди них (компактные паспорта,
+   * отсортированы по planetId → детерминированный порядок).
+   * Материализуются только выбранные звёзды, а не весь регион.
+   */
+  function sampleHabitableInRegion(rng, region, starBudget) {
+    const r = region || { col: 30, row: 30, cols: 60, rows: 60 };
+    const cols = galaxy.cols;
+    const idx = [];
+    const rowEnd = Math.min(galaxy.rows, r.row + r.rows);
+    const colEnd = Math.min(cols, r.col + r.cols);
+    for (let row = Math.max(0, r.row); row < rowEnd; row++) {
+      for (let col = Math.max(0, r.col); col < colEnd; col++) {
+        const h = row * cols + col;
+        const start = galaxy.starStart[h];
+        const cnt = galaxy.hexStars[h];
+        for (let k = 0; k < cnt; k++) idx.push(start + k);
+      }
+    }
+    rng.shuffle(idx);
+    const n = Math.min(idx.length, starBudget || idx.length);
+    const sh = ensureStarHex();
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const starIdx = idx[i];
+      const star = galaxy.getStar(starIdx);
+      const planets = star.planets;
+      const h = sh[starIdx];
+      for (let pi = 0; pi < planets.length; pi++) {
+        const p = planets[pi];
+        if (!isHabitableWorld(p)) continue;
+        out.push({
+          planetId: p.id,
+          starIdx,
+          hex: h,
+          name: p.name,
+          typeKey: p.typeKey,
+          temperature: p.temperature,
+          hab: p.hab,
+          richness: p.richnessFactor
+        });
+      }
+    }
+    out.sort((a, b) => a.planetId - b.planetId);
+    return out;
+  }
+
   return {
     seed,
     galaxy,
@@ -104,6 +152,7 @@ function createGeo(seed) {
     hexOfPlanetId,
     hexDist,
     habitableRegion,
+    sampleHabitableInRegion,
     getPlanet: (planetId) => galaxy.planetById(planetId),
     defaultRegion: DEFAULT_REGION
   };

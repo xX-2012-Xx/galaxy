@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 /* ==========================================================================
-   CLI живого мира (этап 1): new / run / show / chronicle / metrics / bench.
+   CLI живого мира (этап 1): new / prehistory / run / show / chronicle /
+   metrics / bench.
 
    Примеры:
      node server/cli.js new --seed=proto-1 --polities=16
-     node server/cli.js run --file=server/out/proto-1.json --days=100
+     node server/cli.js prehistory --seed=history-1 --preset=balanced
+     node server/cli.js prehistory --seed=history-2 --preset=trade --seeds=10
+     node server/cli.js run --file=server/out/prehistory-history-1.json --days=100
      node server/cli.js show --file=server/out/proto-1.json
      node server/cli.js chronicle --file=server/out/proto-1.json --limit=30
      node server/cli.js metrics --file=server/out/proto-1.json
@@ -52,9 +55,13 @@ function defaultFile(seed) {
 }
 
 function saveEngine(engine, file) {
+  return saveText(engine.snapshotText(), file);
+}
+
+function saveText(text, file) {
   const abs = path.resolve(file);
   fs.mkdirSync(path.dirname(abs), { recursive: true });
-  fs.writeFileSync(abs, engine.snapshotText(), 'utf8');
+  fs.writeFileSync(abs, text, 'utf8');
   return abs;
 }
 
@@ -78,6 +85,114 @@ function cmdNew(args) {
 
   console.log(formatWorld(engine.describe()));
   console.log('Мир создан за ' + perf.fmtMs(createMs) + ' · снапшот: ' + abs + ' (' + sizeKB + ' КБ)');
+}
+
+function fmtInt(n) {
+  return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+}
+
+function cmdPrehistory(args) {
+  const pre = require('./world/prehistory.js');
+  const serialize = require('./engine/serialize.js');
+  const preset = args.preset && args.preset !== true ? String(args.preset) : 'balanced';
+  if (!pre.PRESETS[preset]) {
+    throw new Error('Неизвестный пресет предыстории: ' + preset + ' (доступны: ' + pre.PRESET_KEYS.join(', ') + ')');
+  }
+  const years = Math.max(50, Math.round(num(args.years, pre.TUNE.years)));
+  const seed = args.seed && args.seed !== true ? String(args.seed) : 'history-1';
+  const seedCount = args.seeds != null ? Math.max(1, Math.round(num(args.seeds, 10))) : 0;
+
+  // Пакетный прогон по сидам: метрики и проверка целевых диапазонов.
+  if (seedCount > 0) {
+    const prefix = args['seed-prefix'] && args['seed-prefix'] !== true ? String(args['seed-prefix']) : 'history';
+    const rows = [];
+    let totalMs = 0;
+    let maxMs = 0;
+    let violations = 0;
+    for (let i = 1; i <= seedCount; i++) {
+      const s = prefix + '-' + i;
+      const t0 = perf.nowMs();
+      const world = pre.generatePrehistory({ seed: s, preset, years });
+      const ms = perf.nowMs() - t0;
+      totalMs += ms;
+      if (ms > maxMs) maxMs = ms;
+      const m = pre.prehistoryMetrics(world);
+      const v = pre.metricViolations(m, world);
+      if (v.length) violations++;
+      rows.push({ seed: s, ms: perf.round1(ms), metrics: m, violations: v });
+      if (!args.json) {
+        console.log(s.padEnd(14) + ' ' + String(Math.round(ms)).padStart(4) + ' мс · держав ' + m.polities +
+          ' (крупных ' + m.major + ', малых ' + m.minor + ') · видов ' + m.species + ' (косм. ' + m.cosmicSpecies + ')' +
+          ' · эпоха 5: ' + m.era5Count + ' · руин ' + m.ruins + ', реликвий ' + m.relics +
+          ' · волн ' + m.waves + ', коллапс ' + m.lastCollapseAgo + ' л. назад' +
+          (v.length ? ' · НАРУШЕНИЯ: ' + v.join('; ') : ' · OK'));
+      }
+    }
+    if (args.json) {
+      console.log(JSON.stringify({
+        preset, years, seeds: seedCount,
+        summary: { avgMs: perf.round1(totalMs / seedCount), maxMs: perf.round1(maxMs), budgetMs: 15000, seedsWithViolations: violations },
+        rows
+      }, null, 2));
+    } else {
+      console.log('Итого: ' + seedCount + ' сид(ов) · пресет ' + preset + ' · ' + years + ' лет · среднее ' +
+        perf.fmtMs(totalMs / seedCount) + ' · максимум ' + perf.fmtMs(maxMs) + ' (бюджет 15 с/сид)' +
+        ' · нарушений целей: ' + violations + (violations ? '' : ' · OK'));
+    }
+    if (violations > 0) process.exitCode = 2;
+    return;
+  }
+
+  const t0 = perf.nowMs();
+  const world = pre.generatePrehistory({ seed, preset, years, timeline: !!args.timeline });
+  const ms = perf.nowMs() - t0;
+  const m = pre.prehistoryMetrics(world);
+  const violations = pre.metricViolations(m, world);
+  const text = serialize.stringify(world);
+
+  let saved = '';
+  if (!args['no-save']) {
+    const outFile = args.out && args.out !== true ? String(args.out)
+      : (args.save && args.save !== true ? String(args.save)
+        : defaultFile('prehistory-' + seed + (preset !== 'balanced' ? '-' + preset : '')));
+    saved = saveText(text, outFile);
+  }
+  if (args.json) {
+    console.log(JSON.stringify({
+      seed, preset, years, t: world.t, ms: perf.round1(ms), saved: saved || null,
+      violations, metrics: m, waves: world.history.waves, history: world.history
+    }, null, 2));
+    return;
+  }
+
+  const engine = Engine.restore(text);
+  console.log(formatWorld(engine.describe()));
+  console.log('Предыстория: ' + years + ' лет · пресет «' + pre.PRESETS[preset].title + '» (' + preset + ')' +
+    ' · волн: ' + world.history.waves.length +
+    ' · последний коллапс: год ' + world.history.lastCollapseYear + ' (' + world.history.lastCollapseAgo + ' лет назад)');
+  for (let i = 0; i < world.history.waves.length; i++) {
+    const wv = world.history.waves[i];
+    console.log('  Волна ' + wv.index + ' · год ' + wv.year + ' · ' + wv.type + ' (' + wv.duration + ' лет): ' +
+      'колоний потеряно ' + wv.lostColonies + ', осколков ' + wv.splinters + ', распадов ' + wv.collapses);
+  }
+  const top = world.polities.slice().sort((a, b) => (b.provinces.length - a.provinces.length) ||
+    ((b.summary.pop || 0) - (a.summary.pop || 0)) || (a.id - b.id)).slice(0, 6);
+  console.log('Крупнейшие державы:');
+  for (let i = 0; i < top.length; i++) {
+    const p = top[i];
+    const sp = world.species.find((s) => s.id === p.speciesId);
+    console.log('  ' + p.name + ' (' + (sp ? sp.name : '?') + ', ' + CONST.GOV_LABELS[p.government] + ')' +
+      ' · провинций: ' + p.provinces.length + ' · эпоха ' + tech.eraOf(p.techMask) +
+      ' · население: ' + fmtInt(p.summary.pop || 0) + ' · столица: ' + p.provinces[0].name);
+  }
+  console.log('Метрики: держав ' + m.polities + ' (крупных ' + m.major + ', малых ' + m.minor + ') · видов ' + m.species +
+    ' (космических ' + m.cosmicSpecies + ', космических в космосе ' + m.spacefaringSpecies + ')' +
+    ' · эпохи ' + [0, 1, 2, 3, 4, 5].map((e) => e + ':' + (m.byEra[e] || 0)).join(' ') +
+    ' · руин ' + m.ruins + ', реликвий ' + m.relics + ', фронтир ' + m.frontierFree +
+    ' · древних врагов ' + m.ancientEnemies + ' · событий ' + m.chronicle);
+  console.log('Цели этапа 1: ' + (violations.length ? 'НАРУШЕНИЯ — ' + violations.join('; ') : 'OK'));
+  console.log('Расчёт предыстории: ' + perf.fmtMs(ms) + ' (бюджет 15 с/сид)' +
+    (saved ? ' · снапшот: ' + saved + ' (' + Math.round(fs.statSync(saved).size / 1024) + ' КБ)' : ' · снапшот не сохранён'));
 }
 
 function cmdRun(args) {
@@ -172,6 +287,11 @@ function help() {
     'Команды:',
     '  new [--seed=proto-1] [--polities=16] [--macro-days=10] [--out=файл]',
     '      создать мир из сида, вывести сводку и сохранить снапшот',
+    '  prehistory [--seed=history-1] [--preset=balanced] [--years=3000] [--save=файл] [--out=файл]',
+    '             [--json] [--timeline] [--no-save] [--seeds=10] [--seed-prefix=history]',
+    '      сгенерировать предысторию ~3000 лет и мир, готовый для run;',
+    '      пресеты: ' + ['balanced', 'trade', 'faith', 'dynasties', 'machines', 'frontiers'].join(', ') + ';',
+    '      с --seeds=N — пакетная проверка метрик на N сидах с проверкой целевых диапазонов',
     '  run --file=файл [--days=100] [--save=файл] [--quiet]',
     '      прогнать N игровых дней без игроков и показать итог',
     '  show --file=файл [--json]',
@@ -192,6 +312,7 @@ function main(argv) {
   const cmd = args._[0] || 'help';
   try {
     if (cmd === 'new') cmdNew(args);
+    else if (cmd === 'prehistory') cmdPrehistory(args);
     else if (cmd === 'run') cmdRun(args);
     else if (cmd === 'show') cmdShow(args);
     else if (cmd === 'chronicle') cmdChronicle(args);
