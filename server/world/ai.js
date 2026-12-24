@@ -115,10 +115,22 @@ function decide(ctx, world, p, nearPolities) {
     if (best && best.rel > 42 && !diplomacy.hasTreatyCtx(ctx, world, p.id, best.q.id, 'trade', day) && rng.chance(0.25)) {
       diplomacy.signTreaty(world, p.id, best.q.id, 'trade', day, 2);
       diplomacy.changeRel(world, p.id, best.q.id, 4);
+      world.stats.tradeTreaties = (world.stats.tradeTreaties || 0) + 1;
       events.emit(world, 'treaty_signed', {
         sig: 3,
         actors: [p.id, best.q.id],
         text: p.name + ' и ' + best.q.name + ' заключают торговый договор.',
+        extra: { polityId: p.id, partnerId: best.q.id, treaty: 'trade' }
+      });
+    } else if (best && best.rel > 60 && diplomacy.hasTreatyCtx(ctx, world, p.id, best.q.id, 'trade', day) &&
+               !diplomacy.hasTreatyCtx(ctx, world, p.id, best.q.id, 'alliance', day) && rng.chance(0.12)) {
+      diplomacy.signTreaty(world, p.id, best.q.id, 'alliance', day, 8);
+      diplomacy.changeRel(world, p.id, best.q.id, 6);
+      world.stats.alliancesSigned = (world.stats.alliancesSigned || 0) + 1;
+      events.emit(world, 'alliance_signed', {
+        sig: 4,
+        actors: [p.id, best.q.id],
+        text: p.name + ' и ' + best.q.name + ' заключают военный союз.',
         extra: { polityId: p.id, partnerId: best.q.id }
       });
     } else if (best && best.rel > -10 && best.rel < 35 && p.treasury > s.expensesYear * 3 && rng.chance(0.12)) {
@@ -152,6 +164,7 @@ function decide(ctx, world, p, nearPolities) {
     if (diplomacy.hasWarCtx(ctx, world, p.id, q.id)) continue;
     if (n.rel > relThreshold) continue;
     if (diplomacy.hasTreatyCtx(ctx, world, p.id, q.id, 'peace', day)) continue;
+    if (diplomacy.hasTreatyCtx(ctx, world, p.id, q.id, 'alliance', day)) continue;
     const qs = q.summary || { military: 0, atWar: false };
     const qMil = qs.military || 0;
     const required = 1.15 + traits.caution * 0.35 - traits.aggression * 0.15;

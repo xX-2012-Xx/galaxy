@@ -289,6 +289,27 @@ async function main() {
           return true;
         })()`]
       ]);
+    await scenario('сохранение игры (кнопка «Сохранить» в меню)',
+      '?seed=smoke-1&autostart=1&day=2', 1400, [
+        ['сейв есть в localStorage', '!!localStorage.getItem(window.DATA.CONFIG.SAVE_KEY)'],
+        ['сейв содержит состояние игрока', '(() => { try { const sv = JSON.parse(localStorage.getItem(window.DATA.CONFIG.SAVE_KEY)); return !!sv && !!sv.player && sv.day >= 2; } catch (e) { return false; } })()']
+      ], [
+        ['изменить ресурс, открыть меню и нажать «Сохранить»', `(() => {
+          const s = window.__game.state;
+          s.player.res.wood = 4321;
+          window.__game.showMenu();
+          const b = document.querySelector('#modalBody [data-act="save"]');
+          if (!b) return false;
+          b.click();
+          return true;
+        })()`]
+      ]);
+    await scenario('загрузка сохранения из меню («Играть»)',
+      '', 1000, [
+        ['состояние загружено из сейва (маркер сохранён)', '(() => { const s = window.__game.state; return !!s && s.player.res.wood === 4321 && s.day >= 2; })()']
+      ], [
+        ['нажать «Играть» в меню', `(() => { const b = document.getElementById("menuPlay"); if (!b) return false; b.click(); return true; })()`]
+      ]);
     await scenario('экран племени (клик «Племя · прототип»)',
       '?seed=smoke-1', 900, [
         ['TRIBE_UI создан и состояние есть', '!!(window.TRIBE_UI && window.TRIBE_UI.state())'],

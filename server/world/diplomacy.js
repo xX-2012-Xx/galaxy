@@ -145,39 +145,47 @@ function hasTreatyCtx(ctx, world, a, b, type, day) {
   return res;
 }
 
-/**
- * Число действующих торговых договоров державы (для бонуса к доходу).
- * Считается один раз на день/набор договоров и кэшируется в ctx.
- */
-function tradePartners(ctx, world, id, day) {
+/** Число действующих договоров типа type у державы (кэш в ctx на день/набор договоров). */
+function treatyPartners(ctx, world, type, id, day) {
   if (ctx) {
-    const stamp = day + '|' + world.treaties.length;
-    if (!ctx.tradeState || ctx.tradeState.stamp !== stamp) {
+    const stamp = type + '|' + day + '|' + world.treaties.length;
+    if (!ctx.partnerState || ctx.partnerState.stamp !== stamp) {
       const byId = new Map();
       const ps = world.polities;
       for (let i = 0; i < ps.length; i++) {
         const a = ps[i].id;
         for (let j = i + 1; j < ps.length; j++) {
           const b = ps[j].id;
-          if (!hasTreaty(world, a, b, 'trade', day)) continue;
+          if (!hasTreaty(world, a, b, type, day)) continue;
           byId.set(a, (byId.get(a) || 0) + 1);
           byId.set(b, (byId.get(b) || 0) + 1);
         }
       }
-      ctx.tradeState = { stamp, byId };
+      ctx.partnerState = { stamp, byId };
     }
-    return ctx.tradeState.byId.get(id) || 0;
+    return ctx.partnerState.byId.get(id) || 0;
   }
   let n = 0;
   const ps = world.polities;
   for (let i = 0; i < ps.length; i++) {
     const q = ps[i];
-    if (q.id !== id && hasTreaty(world, id, q.id, 'trade', day)) n++;
+    if (q.id !== id && hasTreaty(world, id, q.id, type, day)) n++;
   }
   return n;
 }
 
+/** Число действующих торговых договоров державы (для бонуса к доходу). */
+function tradePartners(ctx, world, id, day) {
+  return treatyPartners(ctx, world, 'trade', id, day);
+}
+
+/** Число союзников державы (для бонуса к стабильности). */
+function alliancePartners(ctx, world, id, day) {
+  return treatyPartners(ctx, world, 'alliance', id, day);
+}
+
 module.exports = {
   clamp, getRel, setRel, changeRel, hasWar, isAtWar, hasWarCtx, isAtWarCtx,
-  invalidateWarState, hasTreaty, hasTreatyCtx, tradePartners, signTreaty, pruneTreaties
+  invalidateWarState, hasTreaty, hasTreatyCtx, treatyPartners, tradePartners, alliancePartners,
+  signTreaty, pruneTreaties
 };

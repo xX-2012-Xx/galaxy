@@ -555,12 +555,14 @@ function applyFriction(sim, year, pairDist) {
       if (!B.alive || B.id === A.id) continue;
       if (simPairAtWar(sim, A.id, B.id)) continue;
       const key = A.id < B.id ? (A.id + ':' + B.id) : (B.id + ':' + A.id);
-      if ((sim.tensions[key] || 0) >= 80) continue;
+      const cur = sim.tensions[key] || 0;
+      if (cur >= 80) continue;
       const d = pairDist ? pairDist(key, A, B) : civDistance(sim, A, B);
       if (d > sim.tune.frictionRange) continue;
       const chance = sim.tune.frictionChance * (1 + (A.speciesId !== B.speciesId ? 0.5 : 0) + A.ruler.traits.aggression * 0.8);
       if (!A.rng.chance(chance)) continue;
-      addTension(sim, A.id, B.id, (sim.tune.frictionRange + 1 - d) * sim.tune.frictionPerHex + A.rng.int(3));
+      const delta = (sim.tune.frictionRange + 1 - d) * sim.tune.frictionPerHex + A.rng.int(3);
+      if (delta > 0) sim.tensions[key] = clamp(cur + delta, 0, 100);
     }
   }
   void year;

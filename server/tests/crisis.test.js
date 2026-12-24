@@ -29,6 +29,32 @@ test('politics: ставка налога в долях — высокая да�
   assert.ok(ph.stability < 0.5, 'высокий налог роняет стабильность');
 });
 
+test('diplomacy: союз даёт бонус к стабильности, alliancePartners считает и кэширует', () => {
+  const a = Engine.create({ seed: 'ally-1', polities: 8 });
+  const b = Engine.create({ seed: 'ally-1', polities: 8 });
+  const wa = a.world;
+  const wb = b.world;
+  const pa = wa.polities[0];
+  const pb = wb.polities[0];
+  const day = events.dayOf(wa);
+  assert.strictEqual(day, 0);
+  pa.stability = 0.3;
+  pb.stability = 0.3;
+  pa.crisisCooldownUntilDay = 1000;
+  pb.crisisCooldownUntilDay = 1000;
+  diplomacy.signTreaty(wa, pa.id, wa.polities[1].id, 'alliance', day, 8);
+  assert.strictEqual(diplomacy.alliancePartners(a.ctx, wa, pa.id, day), 1);
+  assert.strictEqual(diplomacy.alliancePartners(a.ctx, wa, wa.polities[1].id, day), 1);
+  assert.strictEqual(diplomacy.alliancePartners(b.ctx, wb, pb.id, day), 0);
+  wa.tickSeq = 1;
+  wb.tickSeq = 1;
+  politics.updatePolity(a.ctx, wa, pa, 10, 10 / 365);
+  politics.updatePolity(b.ctx, wb, pb, 10, 10 / 365);
+  assert.ok(pa.stability > pb.stability, 'с союзником стабильность выше: ' + pa.stability + ' vs ' + pb.stability);
+  // после истечения союза бонус снимается
+  assert.strictEqual(diplomacy.alliancePartners(a.ctx, wa, pa.id, day + 3000), 0);
+});
+
 test('politics: переворот при заговоре и низкой стабильности меняет правителя', () => {
   const e = Engine.create({ seed: 'coup-1', polities: 8 });
   const w = e.world;

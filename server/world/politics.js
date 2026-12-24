@@ -99,6 +99,7 @@ function updatePolity(ctx, world, p, dtDays, dtYears) {
   target -= Math.max(0, s.adminLoad - 1) * 0.30;           // перерасширение
   target += s.atWar ? -0.08 : 0;
   target -= wear * 0.26;                                    // усталость от войн
+  target += Math.min(2, diplomacy.alliancePartners(ctx, world, p.id, day)) * 0.025; // союзы успокаивают
   target += (p.legitimacy - 0.5) * 0.4;
   target += (p.ruler.traits.competence - 0.5) * 0.08;
   target += (p.techMods.stability || 0) * 0.25;
