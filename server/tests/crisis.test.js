@@ -29,6 +29,27 @@ test('politics: ставка налога в долях — высокая да�
   assert.ok(ph.stability < 0.5, 'высокий налог роняет стабильность');
 });
 
+test('politics: переворот при заговоре и низкой стабильности меняет правителя', () => {
+  const e = Engine.create({ seed: 'coup-1', polities: 8 });
+  const w = e.world;
+  const p = w.polities[0];
+  const oldRuler = p.ruler;
+  let found = false;
+  for (let i = 1; i <= 600 && !found; i++) {
+    p.stability = 0.06;               // порядок на грани
+    p.crisisCooldownUntilDay = 0;
+    p.legitimacy = 0.3;
+    w.tickSeq = i;
+    politics.updatePolity(e.ctx, w, p, 10, 10 / 365);
+    if ((w.stats.coups || 0) > 0) found = true;
+  }
+  assert.ok(found, 'за 600 попыток случается переворот');
+  assert.notStrictEqual(p.ruler, oldRuler, 'правитель сменился');
+  assert.ok(p.ruler && p.ruler.name && p.ruler.age > 0);
+  assert.ok(p.legitimacy >= 0 && p.legitimacy <= 1 && p.stability >= 0 && p.stability <= 1);
+  assert.ok(w.chronicle.some((ev) => ev.type === 'coup' && ev.sig === 5), 'событие переворота в Хронике');
+});
+
 test('crisis: отделение колонии и распад державы с руинами', () => {
   const e = Engine.create({ seed: 'crisis-1', polities: 8 });
   const w = e.world;

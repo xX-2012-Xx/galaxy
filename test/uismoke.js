@@ -141,7 +141,7 @@ sandbox.self = sandbox;
 sandbox.globalThis = sandbox;
 vm.createContext(sandbox);
 
-const files = ['js/data.js', 'js/gen.js', 'js/i18n.js', 'js/travel.js', 'js/biosphere.js', 'js/game.js', 'js/planet-art.js', 'js/origin-anim.js', 'js/ui-art.js', 'js/ui-modals.js', 'js/ui.js'];
+const files = ['js/data.js', 'js/gen.js', 'js/i18n.js', 'js/travel.js', 'js/biosphere.js', 'js/game.js', 'js/planet-art.js', 'js/origin-anim.js', 'js/ui-art.js', 'js/ui-modals.js', 'js/ui-panels.js', 'js/ui.js'];
 for (const f of files) {
   const code = fs.readFileSync(path.join(root, f), 'utf8');
   try {

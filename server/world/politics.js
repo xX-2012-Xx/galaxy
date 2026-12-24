@@ -142,7 +142,25 @@ function updatePolity(ctx, world, p, dtDays, dtYears) {
       } else if (kind === 'plot') {
         const loss = Math.min(Math.max(0, p.treasury) * 0.08, 4000);
         p.treasury -= loss;
-        text = 'Заговор в ' + p.name + ': приближённые плетут интриги, доверие к власти тает.';
+        // Заговор при совсем расшатанном порядке может закончиться переворотом.
+        if (p.stability < 0.25 && p.provinces.length > 0 && rngU.chance(0.35)) {
+          const oldName = p.ruler ? p.ruler.name : 'прежний правитель';
+          const sp = contextMod.speciesOf(ctx, p);
+          const dayNow = events.dayOf(world);
+          const nr = rulers.createRuler(rngU, sp, p.government, dayNow);
+          p.ruler = nr;
+          p.legitimacy = clamp(0.45 + rngU.next() * 0.15, 0, 1);
+          p.stability = clamp(p.stability - 0.05, 0, 1);
+          world.stats.coups = (world.stats.coups || 0) + 1;
+          events.emit(world, 'coup', {
+            sig: 5, actors: [p.id], place: p.provinces[0] ? p.provinces[0].name : null,
+            text: 'Переворот в ' + p.name + ': ' + oldName + ' свергнут, к власти приходит ' + nr.name + '.',
+            extra: { polityId: p.id }
+          });
+          text = 'Заговор в ' + p.name + ': приближённые плетут интриги — в стране переворот.';
+        } else {
+          text = 'Заговор в ' + p.name + ': приближённые плетут интриги, доверие к власти тает.';
+        }
       } else {
         text = 'Смута в ' + p.name + ': недовольство выливается в волнения, порядок слабеет.';
       }

@@ -1497,7 +1497,7 @@ function generatePrehistory(opts) {
     history: null,
     stats: {
       eventsTotal: 0, macroTicks: 0, warsDeclared: 0, battles: 0, peaces: 0,
-      coloniesFounded: 0, techsLearned: 0, collapses: 0, splinters: 0,
+      coloniesFounded: 0, techsLearned: 0, collapses: 0, splinters: 0, coups: 0,
       elections: 0, rulerDeaths: 0, famines: 0, shocks: 0, relics: 0, civReborn: 0, unrests: 0
     }
   };
