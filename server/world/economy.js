@@ -9,6 +9,7 @@
 
 const CONST = require('./const.js');
 const diplomacy = require('./diplomacy.js');
+const events = require('./events.js');
 
 const clamp = diplomacy.clamp;
 
@@ -43,7 +44,11 @@ function computePolity(ctx, world, p, dtDays, dtYears) {
   const prodMult = (1 + m.production) * sp.mods.production;
   const outputYear = pop * prodMult;
   const taxEff = 0.65 + 0.35 * stab;
-  const incomeYear = outputYear * p.taxRate * taxEff * (1 + m.income) * (atWar ? 0.9 : 1);
+  const day = events.dayOf(world);
+  // Торговые договоры дают реальный бонус к доходу: +4% за партнёра, максимум +12%.
+  const tradePartners = diplomacy.tradePartners(ctx, world, p.id, day);
+  const tradeBonus = Math.min(0.12, tradePartners * 0.04);
+  const incomeYear = outputYear * p.taxRate * taxEff * (1 + m.income) * (1 + tradeBonus) * (atWar ? 0.9 : 1);
 
   const adminCap = Math.max(1, 2 + m.admin + Math.floor(pop / 400000));
   const adminLoad = provs.length / adminCap;
@@ -90,7 +95,9 @@ function computePolity(ctx, world, p, dtDays, dtYears) {
     adminCap,
     adminLoad,
     foodStress,
-    atWar
+    atWar,
+    tradePartners,
+    tradeBonus
   };
 }
 
@@ -105,7 +112,7 @@ function emptySummary() {
     pop: 0, outputYear: 0, incomeYear: 0, expensesYear: 0, balanceYear: 0,
     incomeDay: 0, expensesDay: 0, scienceYear: 0, scienceDay: 0,
     military: 0, militaryPotential: 0, adminCap: 1, adminLoad: 0,
-    foodStress: 0, atWar: false
+    foodStress: 0, atWar: false, tradePartners: 0, tradeBonus: 0
   };
 }
 

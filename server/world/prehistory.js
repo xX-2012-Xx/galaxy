@@ -1477,7 +1477,7 @@ function generatePrehistory(opts) {
     nextSpeciesId: speciesCount + 1,
     commandSeq: 0,
     journal: [],
-    archive: { events: 0, byType: {} },
+    archive: { events: 0, byType: {}, important: [], importantTotal: 0 },
     settings: {
       polities: 0, region, macroIntervalDays: CONST.MACRO_INTERVAL_DAYS,
       diplomacyRange: CONST.DIPLOMACY_RANGE, frontierRange: CONST.FRONTIER_RANGE,

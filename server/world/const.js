@@ -4,7 +4,7 @@
 'use strict';
 
 module.exports = {
-  SCHEMA: 3,
+  SCHEMA: 4,
   WORLD_NAME: 'Галактика 14400: Живой мир',
   HOURS_PER_DAY: 24,
   DAYS_PER_YEAR: 365,

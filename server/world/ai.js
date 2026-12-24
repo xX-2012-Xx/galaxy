@@ -112,7 +112,7 @@ function decide(ctx, world, p, nearPolities) {
       if (diplomacy.hasWarCtx(ctx, world, p.id, n.q.id)) continue;
       if (!best || n.rel > best.rel) best = n;
     }
-    if (best && best.rel > 42 && !diplomacy.hasTreaty(world, p.id, best.q.id, 'trade', day) && rng.chance(0.25)) {
+    if (best && best.rel > 42 && !diplomacy.hasTreatyCtx(ctx, world, p.id, best.q.id, 'trade', day) && rng.chance(0.25)) {
       diplomacy.signTreaty(world, p.id, best.q.id, 'trade', day, 2);
       diplomacy.changeRel(world, p.id, best.q.id, 4);
       events.emit(world, 'treaty_signed', {
@@ -151,7 +151,7 @@ function decide(ctx, world, p, nearPolities) {
     const q = n.q;
     if (diplomacy.hasWarCtx(ctx, world, p.id, q.id)) continue;
     if (n.rel > relThreshold) continue;
-    if (diplomacy.hasTreaty(world, p.id, q.id, 'peace', day)) continue;
+    if (diplomacy.hasTreatyCtx(ctx, world, p.id, q.id, 'peace', day)) continue;
     const qs = q.summary || { military: 0, atWar: false };
     const qMil = qs.military || 0;
     const required = 1.15 + traits.caution * 0.35 - traits.aggression * 0.15;

@@ -132,7 +132,52 @@ function pruneTreaties(world, day) {
   return removed;
 }
 
+/** Кэшированная на текущий день/набор договоров проверка hasTreaty (ctx — runtime). */
+function hasTreatyCtx(ctx, world, a, b, type, day) {
+  if (!ctx) return hasTreaty(world, a, b, type, day);
+  const stamp = day + '|' + world.treaties.length;
+  if (!ctx.treatyState || ctx.treatyState.stamp !== stamp) ctx.treatyState = { stamp, map: new Map() };
+  const key = (a < b ? a + ':' + b : b + ':' + a) + '|' + type;
+  const map = ctx.treatyState.map;
+  if (map.has(key)) return map.get(key);
+  const res = hasTreaty(world, a, b, type, day);
+  map.set(key, res);
+  return res;
+}
+
+/**
+ * Число действующих торговых договоров державы (для бонуса к доходу).
+ * Считается один раз на день/набор договоров и кэшируется в ctx.
+ */
+function tradePartners(ctx, world, id, day) {
+  if (ctx) {
+    const stamp = day + '|' + world.treaties.length;
+    if (!ctx.tradeState || ctx.tradeState.stamp !== stamp) {
+      const byId = new Map();
+      const ps = world.polities;
+      for (let i = 0; i < ps.length; i++) {
+        const a = ps[i].id;
+        for (let j = i + 1; j < ps.length; j++) {
+          const b = ps[j].id;
+          if (!hasTreaty(world, a, b, 'trade', day)) continue;
+          byId.set(a, (byId.get(a) || 0) + 1);
+          byId.set(b, (byId.get(b) || 0) + 1);
+        }
+      }
+      ctx.tradeState = { stamp, byId };
+    }
+    return ctx.tradeState.byId.get(id) || 0;
+  }
+  let n = 0;
+  const ps = world.polities;
+  for (let i = 0; i < ps.length; i++) {
+    const q = ps[i];
+    if (q.id !== id && hasTreaty(world, id, q.id, 'trade', day)) n++;
+  }
+  return n;
+}
+
 module.exports = {
   clamp, getRel, setRel, changeRel, hasWar, isAtWar, hasWarCtx, isAtWarCtx,
-  invalidateWarState, hasTreaty, signTreaty, pruneTreaties
+  invalidateWarState, hasTreaty, hasTreatyCtx, tradePartners, signTreaty, pruneTreaties
 };

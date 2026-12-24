@@ -12,6 +12,10 @@ const DAYS_PER_YEAR = 365;
 // Хроника хранит последние события: длинные прогоны не должны раздувать снапшот.
 // При переполнении сбрасываем пачку старых записей (амортизированно, без shift на каждом).
 const CHRONICLE_MAX = 5000;
+// Важные события (sig >= 4) при сворачивании Хроники не теряются: их тексты
+// сохраняются в архиве (до CHRONICLE_IMPORTANT_MAX последних), остальные
+// учитываются только счётчиками archive.events / byType.
+const CHRONICLE_IMPORTANT_MAX = 2000;
 
 function dayOf(world) {
   return Math.floor(world.t / HOURS_PER_DAY);
@@ -42,14 +46,24 @@ function emit(world, type, data) {
   };
   world.chronicle.push(ev);
   if (world.chronicle.length > CHRONICLE_MAX + 500) {
-    // Старые события не пропадают бесследно: сворачиваем их в счётчики архива.
+    // Старые события не пропадают бесследно: важные сохраняем текстом,
+    // остальные сворачиваем в счётчики архива.
     const drop = world.chronicle.length - CHRONICLE_MAX;
     if (!world.archive || typeof world.archive !== 'object') world.archive = { events: 0, byType: {} };
     if (!world.archive.byType) world.archive.byType = {};
+    if (!Array.isArray(world.archive.important)) world.archive.important = [];
+    if (!Number.isFinite(world.archive.importantTotal)) world.archive.importantTotal = 0;
     for (let i = 0; i < drop; i++) {
       const old = world.chronicle[i];
       world.archive.events = (world.archive.events || 0) + 1;
       world.archive.byType[old.type] = (world.archive.byType[old.type] || 0) + 1;
+      if ((old.sig || 0) >= 4) {
+        world.archive.importantTotal++;
+        world.archive.important.push(old);
+      }
+    }
+    if (world.archive.important.length > CHRONICLE_IMPORTANT_MAX) {
+      world.archive.important.splice(0, world.archive.important.length - CHRONICLE_IMPORTANT_MAX);
     }
     world.chronicle.splice(0, drop);
   }
@@ -74,4 +88,4 @@ function calendar(world) {
   };
 }
 
-module.exports = { emit, dayOf, yearOf, calendar, CHRONICLE_MAX };
+module.exports = { emit, dayOf, yearOf, calendar, CHRONICLE_MAX, CHRONICLE_IMPORTANT_MAX };

@@ -72,6 +72,8 @@ function describeWorld(world, ctx) {
       ruins: world.ruins.length,
       chronicle: world.chronicle.length,
       archivedEvents: (world.archive && world.archive.events) || 0,
+      archivedImportant: (world.archive && Array.isArray(world.archive.important) ? world.archive.important.length : 0),
+      archivedImportantTotal: (world.archive && world.archive.importantTotal) || 0,
       journal: (world.journal && world.journal.length) || 0
     },
     stats: Object.assign({}, world.stats),

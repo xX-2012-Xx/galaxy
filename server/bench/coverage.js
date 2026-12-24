@@ -64,9 +64,19 @@ function collectRanges(dir, sub) {
     let data;
     try { data = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (err) { continue; }
     for (const r of data.result || []) {
-      if (!r.url || !r.url.startsWith('file://')) continue;
+      if (!r.url) continue;
       let p;
-      try { p = path.normalize(fileURLToPath(r.url)); } catch (err) { continue; }
+      if (r.url.startsWith('file://')) {
+        try { p = path.normalize(fileURLToPath(r.url)); } catch (err) { continue; }
+      } else if (/^[A-Za-z]:[\\/]/.test(r.url) || r.url.startsWith('/')) {
+        p = path.normalize(r.url);
+      } else if (!r.url.startsWith('node:') && !r.url.startsWith('internal/') && !r.url.startsWith('evalmachine')) {
+        // Скрипты, загруженные через vm.runInContext с относительным filename
+        // (uismoke: js/ui.js, js/ui-art.js, js/ui-modals.js), тоже учитываем.
+        p = path.normalize(path.resolve(ROOT, r.url));
+      } else {
+        continue;
+      }
       if (!p.startsWith(prefix)) continue;
       if (p.includes(path.sep + 'node_modules' + path.sep)) continue;
       const rel = path.relative(ROOT, p).replace(/\\/g, '/');

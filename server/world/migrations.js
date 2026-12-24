@@ -30,6 +30,14 @@ const MIGRATIONS = {
       if (p && !Array.isArray(p.techMask)) p.techMask = tech.fromNumber(p.techMask);
     }
     return world;
+  },
+  // v3 → v4: в архиве Хроники появились сохранённые важные события.
+  3(world) {
+    if (!world.archive || typeof world.archive !== 'object') world.archive = { events: 0, byType: {} };
+    if (!world.archive.byType || typeof world.archive.byType !== 'object') world.archive.byType = {};
+    if (!Array.isArray(world.archive.important)) world.archive.important = [];
+    if (!Number.isFinite(world.archive.importantTotal)) world.archive.importantTotal = 0;
+    return world;
   }
 };
 

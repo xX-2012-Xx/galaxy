@@ -25,6 +25,8 @@ test('migrations: цепочка v1→v2→v3, идемпотентность и
   assert.ok(Array.isArray(m.journal) && m.journal.length === 0);
   assert.strictEqual(m.commandSeq, 0);
   assert.ok(m.archive && m.archive.events === 0 && typeof m.archive.byType === 'object');
+  assert.ok(Array.isArray(m.archive.important) && m.archive.important.length === 0);
+  assert.strictEqual(m.archive.importantTotal, 0);
   assert.ok(Array.isArray(m.polities[0].techMask) && m.polities[0].techMask.length === tech.WORDS);
   // исходная числовая маска сохранена в первом слове
   const oldMask = v1.polities[0].techMask >>> 0;
@@ -46,6 +48,16 @@ test('migrations: цепочка v1→v2→v3, идемпотентность и
   const m3 = migrations.migrateWorld(v2);
   assert.strictEqual(m3.schema, CONST.SCHEMA);
   assert.ok(Array.isArray(m3.polities[0].techMask));
+
+  // v3 (архив без сохранённых важных событий) → v4
+  const v3 = serialize.clone(m);
+  v3.schema = 3;
+  v3.archive = { events: 5, byType: { war_declared: 5 } };
+  const m4 = migrations.migrateWorld(v3);
+  assert.strictEqual(m4.schema, CONST.SCHEMA);
+  assert.ok(Array.isArray(m4.archive.important) && m4.archive.important.length === 0);
+  assert.strictEqual(m4.archive.importantTotal, 0);
+  assert.strictEqual(m4.archive.events, 5);
 
   // golden через движок: мигрирует, живёт и восстанавливается
   const e1 = Engine.restore(raw);

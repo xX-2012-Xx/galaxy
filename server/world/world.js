@@ -120,7 +120,7 @@ function createWorld(opts, geoOverride) {
     nextSpeciesId: 1,
     commandSeq: 0,
     journal: [],              // журнал применённых команд (для сети/реплеев)
-    archive: { events: 0, byType: {} }, // свёрнутые старые события Хроники
+    archive: { events: 0, byType: {}, important: [], importantTotal: 0 }, // свёрнутые старые события Хроники
     settings: {
       polities: politiesCount,
       region,
@@ -463,7 +463,8 @@ function validateWorld(world) {
     lastSeq = c.seq;
   }
   if (!world.archive || typeof world.archive !== 'object' || !isNum(world.archive.events) || world.archive.events < 0 ||
-      !world.archive.byType || typeof world.archive.byType !== 'object') {
+      !world.archive.byType || typeof world.archive.byType !== 'object' ||
+      !Array.isArray(world.archive.important) || !isNum(world.archive.importantTotal) || world.archive.importantTotal < 0) {
     problems.push('битый архив Хроники');
   }
 

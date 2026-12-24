@@ -8,6 +8,8 @@ const expansion = require('../world/expansion.js');
 const wars = require('../world/wars.js');
 const tech = require('../world/tech.js');
 const diplomacy = require('../world/diplomacy.js');
+const economy = require('../world/economy.js');
+const events = require('../world/events.js');
 const { rngFor } = require('../engine/rng.js');
 
 test('politics: ставка налога в долях — высокая давит на стабильность, низкая бережёт', () => {
@@ -85,6 +87,29 @@ test('expansion: колония основывается при технолог
   assert.ok(w.chronicle.some((ev) => ev.type === 'colony_founded'));
   // вторая колония не раньше чем через 60 дней
   assert.strictEqual(expansion.tryColonize(e.ctx, w, p), false);
+});
+
+test('economy: торговый договор даёт бонус к доходу, hasTreatyCtx кэширует и обновляется', () => {
+  const e = Engine.create({ seed: 'trade-bonus-1', polities: 8 });
+  const w = e.world;
+  const ctx = e.ctx;
+  const a = w.polities[0];
+  const b = w.polities[1];
+  economy.computePolity(ctx, w, a, 0, 0);
+  const baseIncome = a.summary.incomeYear;
+  assert.strictEqual(a.summary.tradePartners, 0);
+  const day = events.dayOf(w);
+  diplomacy.signTreaty(w, a.id, b.id, 'trade', day, 2);
+  assert.strictEqual(diplomacy.hasTreatyCtx(ctx, w, a.id, b.id, 'trade', day), true);
+  economy.computePolity(ctx, w, a, 0, 0);
+  assert.ok(a.summary.tradePartners >= 1, 'договор учтён');
+  assert.ok(a.summary.tradeBonus > 0, 'бонус к доходу положителен');
+  assert.ok(a.summary.incomeYear > baseIncome, 'доход с торговым договором выше');
+  // тот же кэш на другом дне видит истечение договора
+  assert.strictEqual(diplomacy.hasTreatyCtx(ctx, w, a.id, b.id, 'trade', day + 800), false);
+  diplomacy.pruneTreaties(w, day + 800);
+  economy.computePolity(ctx, w, a, 0, 0);
+  assert.strictEqual(a.summary.tradePartners, 0, 'истёкший договор не даёт бонуса');
 });
 
 test('wars: объявление войны и мирный договор с последствиями', () => {

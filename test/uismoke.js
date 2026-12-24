@@ -180,5 +180,49 @@ step('вид гекса', () => { sandbox.__game.openHexView(hex); sandbox.__gam
 step('система звезды', () => { sandbox.__game.openSystem(home.starIdx); sandbox.__game.render(); });
 step('карточка планеты', () => sandbox.__game.openPlanetCard(home.id));
 step('открытие колонии', () => sandbox.__game.openColony(s.player.homePlanet));
+const G = sandbox.__game;
+step('действия планеты', () => { G.openPlanetActions(s.player.homePlanet); G.closeModal(); });
+step('карточка звезды', () => { G.openStarActions(home.starIdx); G.closeModal(); G.openStarCard(home.starIdx); G.closeModal(); });
+step('осмотр планеты', () => { G.openPlanetInspect(home.id); G.closeModal(); });
+step('осмотр звезды', () => { G.openStarInspect(home.starIdx); G.closeModal(); });
+step('полноэкранный вид планеты', () => { G.openPlanetView(home.id); G.render(); });
+step('карточка спутника', () => {
+  const withMoon = s.colonies.get(s.player.homePlanet);
+  const pl = GM.planetOf(s, withMoon.planetId);
+  if (pl.moons && pl.moons.length) G.openMoonCard(pl.id, pl.moons[0]);
+  else G.openPlanetCard(pl.id);
+  G.closeModal();
+});
+step('модалка: ресурсы', () => G.showResources());
+step('модалка: наука', () => G.showScience());
+step('модалка: советник', () => G.showAdvisor());
+step('модалка: статистика', () => G.showStats());
+step('модалка: меню', () => G.showMenu());
+step('модалка: числа мира', () => G.showNumbers());
+step('модалка: раса', () => G.showRace());
+step('модалка: как играть', () => G.showHow());
+step('модалка: закрыть', () => G.closeModal());
+step('действие: постройка в колонии', () => {
+  for (const k of Object.keys(s.player.res)) s.player.res[k] = 5000;
+  G.openColony(s.player.homePlanet);
+  const col = s.colonies.get(s.player.homePlanet);
+  const before = col.queue.length;
+  G.handleAction('build', { dataset: { key: 'habitat' } });
+  if (col.queue.length !== before + 1) throw new Error('очередь стройки не изменилась');
+  GM.advance(s, 24 * 20);
+  G.renderPanel();
+});
+step('действие: изучение технологии', () => {
+  s.player.research = 5000;
+  G.showScience();
+  G.handleAction('tech', { dataset: { key: 'writing' } });
+  if (!GM.hasTech(s, 'writing')) throw new Error('технология не изучена');
+});
+step('действие: сохранение', () => { G.handleAction('save', { dataset: {} }); if (!hasSaveCheck()) throw new Error('сейв не записан'); });
+function hasSaveCheck() {
+  try { return !!sandbox.localStorage.getItem(sandbox.DATA.CONFIG.SAVE_KEY); } catch (e) { return false; }
+}
+step('действие: переключение скорости', () => { G.handleAction('speed', { dataset: { v: '1' } }); G.render(); });
+step('своя колония и панель', () => { G.openHex(hex); G.openColony(s.player.homePlanet); G.renderPanel(); });
 console.log('все экраны открылись без ошибок');
 

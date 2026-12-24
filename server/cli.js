@@ -280,9 +280,11 @@ function cmdChronicle(args) {
   const world = engine.world;
   const limit = Math.max(1, Math.round(num(args.limit, 40)));
   const type = args.type && args.type !== true ? String(args.type) : null;
+  const archived = !!args.archived;
+  const source = archived ? ((world.archive && Array.isArray(world.archive.important)) ? world.archive.important : []) : world.chronicle;
   const list = [];
-  for (let i = 0; i < world.chronicle.length; i++) {
-    const e = world.chronicle[i];
+  for (let i = 0; i < source.length; i++) {
+    const e = source[i];
     if (type && e.type !== type) continue;
     list.push(e);
   }
@@ -291,7 +293,8 @@ function cmdChronicle(args) {
     console.log(JSON.stringify(slice, null, 2));
     return;
   }
-  console.log('Хроника: показано ' + slice.length + ' из ' + list.length + (type ? ' (тип ' + type + ')' : '') + ' событий');
+  console.log((archived ? 'Архив Хроники (важные события)' : 'Хроника') + ': показано ' + slice.length + ' из ' + list.length +
+    (type ? ' (тип ' + type + ')' : '') + ' событий');
   for (let i = 0; i < slice.length; i++) {
     const e = slice[i];
     console.log('  [год ' + e.year + ', день ' + e.day + '] (' + e.type + ', важность ' + e.sig + ') ' + e.text);
@@ -352,8 +355,8 @@ function help() {
     '      --strict — принимать только снапшот-конверт с контрольной суммой',
     '  show --file=файл [--json]',
     '      показать состояние мира (державы, войны, события)',
-    '  chronicle --file=файл [--limit=40] [--type=war_declared] [--json]',
-    '      показать события Хроники',
+    '  chronicle --file=файл [--limit=40] [--type=war_declared] [--archived] [--json]',
+    '      показать события Хроники; --archived — сохранённые важные события из архива',
     '  journal --file=файл [--limit=40] [--json]',
     '      показать журнал команд мира (tax, grant, war, peace, colonize; см. world/commands.js)',
     '  replay --file=базовый_снапшот.json --journal=журнал.json [--to=часы] [--save=файл] [--json]',

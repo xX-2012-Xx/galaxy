@@ -68,18 +68,30 @@ test('snapshot: golden-снапшот схемы v1 мигрирует до те
   assert.strictEqual(back.snapshotHash(), e1.snapshotHash());
 });
 
-test('chronicle: при переполнении старые события сворачиваются в архив, а не теряются', () => {
+test('chronicle: при переполнении важные события сохраняются в архиве, остальные считаются', () => {
   const events = require('../world/events.js');
   const e = Engine.create({ seed: 'arch-1', polities: 8 });
   const w = e.world;
   const before = w.chronicle.length;
-  for (let i = 0; i < 6000; i++) events.emit(w, 'test_event', { text: 'x' + i });
+  for (let i = 0; i < 9000; i++) {
+    events.emit(w, i % 100 === 0 ? 'major_event' : 'test_event', { sig: i % 100 === 0 ? 5 : 2, text: 'x' + i });
+  }
   assert.ok(w.chronicle.length <= events.CHRONICLE_MAX + 500, 'Хроника ограничена');
-  assert.strictEqual(w.archive.events + w.chronicle.length, before + 6000, 'все события учтены');
-  assert.ok(w.archive.byType.test_event > 0, 'архив считает по типам');
+  assert.strictEqual(w.archive.events + w.chronicle.length, before + 9000, 'все события учтены');
+  let byTypeSum = 0;
+  for (const k in w.archive.byType) byTypeSum += w.archive.byType[k];
+  assert.strictEqual(byTypeSum, w.archive.events, 'сумма счётчиков по типам = число свёрнутых событий');
+  assert.ok(w.archive.byType.test_event > 0 && w.archive.byType.major_event > 0, 'архив считает по типам');
+  assert.ok(Array.isArray(w.archive.important) && w.archive.important.length > 0, 'важные события сохранены текстом');
+  assert.ok(w.archive.important.every((ev) => ev.sig >= 4 && typeof ev.text === 'string'), 'в архиве только важные (sig >= 4)');
+  assert.ok(w.archive.importantTotal >= w.archive.important.length, 'importantTotal учитывает все важные');
+  assert.ok(w.archive.important.length <= events.CHRONICLE_IMPORTANT_MAX, 'архив важных ограничен');
+  assert.ok(w.archive.important.some((ev) => ev.type === 'major_event'), 'есть сохранённые важные события');
   const back = Engine.restore(e.snapshotText());
   assert.strictEqual(back.world.archive.events, w.archive.events);
   assert.strictEqual(back.world.archive.byType.test_event, w.archive.byType.test_event);
+  assert.strictEqual(back.world.archive.important.length, w.archive.important.length);
+  assert.strictEqual(back.world.archive.importantTotal, w.archive.importantTotal);
 });
 
 test('snapshot: глубокая проверка вложенных данных и строгий режим (только конверт)', () => {

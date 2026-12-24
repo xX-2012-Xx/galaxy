@@ -260,6 +260,35 @@ async function main() {
           ['модалка/панель действий открыта', '(() => { const m = document.getElementById("modal"); const s = document.getElementById("side"); return (!!m && !m.classList.contains("hidden")) || s.classList.contains("open"); })()']
         ]);
     }
+    await scenario('действие: постройка в колонии (клик по кнопке)',
+      '?seed=smoke-1&autostart=1&home=1&colony=1', 1400, [
+        ['в очереди стройки появилась постройка', '(() => { const s = window.__game.state; const col = s.colonies.get(s.player.homePlanet); return !!col && col.queue.length > 0; })()'],
+        ['в журнале есть «Начато строительство»', 'window.__game.state.log.some((l) => /Начато строительство/.test(l.text))']
+      ], [
+        ['ресурсы и клик по доступной кнопке стройки', `(() => {
+          const s = window.__game.state;
+          for (const k of Object.keys(s.player.res)) s.player.res[k] = 9999;
+          window.__game.openColony(s.player.homePlanet);
+          const b = document.querySelector('#sideBody button.act.primary[data-act="build"]');
+          if (!b) return false;
+          b.click();
+          return true;
+        })()`]
+      ]);
+    await scenario('действие: изучение технологии (клик по кнопке)',
+      '?seed=smoke-1&autostart=1&day=2&modal=science', 1400, [
+        ['технология изучена', '(() => { const s = window.__game.state; return Object.keys(s.player.techs).some((k) => s.player.techs[k]); })()']
+      ], [
+        ['очки исследований и клик по кнопке «Изучить»', `(() => {
+          const s = window.__game.state;
+          s.player.research = 999999;
+          window.__game.showScience();
+          const b = document.querySelector('#modalBody button[data-act="tech"]:not([disabled])');
+          if (!b) return false;
+          b.click();
+          return true;
+        })()`]
+      ]);
     await scenario('экран племени (клик «Племя · прототип»)',
       '?seed=smoke-1', 900, [
         ['TRIBE_UI создан и состояние есть', '!!(window.TRIBE_UI && window.TRIBE_UI.state())'],

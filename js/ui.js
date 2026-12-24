@@ -4360,6 +4360,9 @@
     beginWorld, openHex, openColony, openHexView, openSystem, openPlanetCard,
     openPlanetActions, openStarActions, openPlanetInspect, openStarInspect,
     openPlanetView, openMoonCard,
+    // Отладочный API для smoke-тестов (uismoke / browser-smoke):
+    showResources, showScience, showAdvisor, showStats, showMenu, showNumbers, showRace, showHow,
+    closeModal, handleAction, renderPanel, saveGame, openStarCard,
     render: () => { render(); }
   };
 })();
