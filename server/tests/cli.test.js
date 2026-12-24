@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { Engine } = require('../engine/engine.js');
 const { test } = require('./_harness.js');
 
 const CLI = path.join(__dirname, '..', 'cli.js');
@@ -37,6 +38,22 @@ test('cli: new → run → metrics (сквозной сценарий)', () => {
     assert.strictEqual(r4.status, 0, r4.stderr);
     const d = JSON.parse(r4.stdout);
     assert.strictEqual(d.counts.polities, 8);
+  } finally {
+    if (fs.existsSync(file)) fs.unlinkSync(file);
+  }
+});
+
+test('cli: строгий режим отклоняет старый формат без конверта, обычный — принимает', () => {
+  const serialize = require('../engine/serialize.js');
+  const file = path.join(os.tmpdir(), 'galaxy-legacy-test-' + process.pid + '.json');
+  try {
+    const e = Engine.create({ seed: 'cli-legacy', polities: 8 });
+    fs.writeFileSync(file, serialize.stringify(e.world), 'utf8');
+    const strict = runCli(['run', '--file=' + file, '--days=1', '--quiet', '--strict']);
+    assert.notStrictEqual(strict.status, 0, 'строгий режим должен отказать старому формату');
+    assert.ok(/старый формат снапшота без конверта/.test(strict.stderr), strict.stderr);
+    const normal = runCli(['run', '--file=' + file, '--days=1', '--quiet']);
+    assert.strictEqual(normal.status, 0, normal.stderr);
   } finally {
     if (fs.existsSync(file)) fs.unlinkSync(file);
   }

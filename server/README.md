@@ -238,7 +238,8 @@ server/
     wars.js               — объявление войны, кампании, мир
     simulate.js           — порядок подсистем на макро-тике
     context.js            — runtime-контекст (география, индексы) — не сериализуется
-    world.js              — создание мира из сида
+    world.js              — создание мира из сида и глубокая валидация снапшотов
+    migrations.js         — миграции схем снапшотов (v1→v2→v3, golden-снапшоты)
     prehistory.js         — генератор предыстории на 3000 лет, мини-песочницы, пресеты, метрики и цели
     describe.js           — описание/форматирование мира для CLI
   bench/bench.js          — бенчмарки и проверка бюджетов (код выхода 2 при провале)
@@ -289,7 +290,7 @@ server/
 ## Проверки
 
 ```powershell
-node server/tests/run.js                # 37 тестов: RNG, мир, снапшот, детерминизм, 100 дней, предыстория, песочницы, кризисы, фронтир, войны, CLI
+node server/tests/run.js                # 44 теста: RNG, мир, снапшот, детерминизм, 100 дней, предыстория, песочницы, кризисы, фронтир, войны, CLI
 node server/bench/bench.js              # бенчмарк живого движка + проверка бюджетов
 node server/bench/prehistory.js --seeds=50 --preset=all   # метрики предыстории на 300 сидах
 node server/bench/live.js --seeds=5 --days=1000           # живой прогон миров из предыстории
@@ -318,13 +319,18 @@ test:browser` идёт после профиля.
 `NODE_V8_COVERAGE`: строки и функции production-файлов (тесты исключены).
 Порог: общий уровень строк ≥ 70%, каждая группа (`server/`, `js/`) не ниже
 своего baseline из `coverage-baseline.json` минус 1 п.п. Текущий baseline:
-сервер 91.9% строк, клиент 76.1%, всего 83.1% (функции 48.2%). После
+сервер 92.0% строк, клиент 76.1%, всего 83.3% (функции 46.2%). После
 осознанного роста покрытия baseline обновляется командой
 `node server/bench/coverage.js --update-baseline`.
 
 При падении тестов, ошибке линтера, провале порога покрытия или бюджета любой
 бенчмарк (`bench.js`, `prehistory.js`, `live.js`, `coverage.js`) выходит с
-ненулевым кодом (1 — тесты, 2 — порог/бюджет/цели). Эти же проверки собраны
+ненулевым кодом (1 — тесты, 2 — порог/бюджет/цели). Снапшоты CLI пишутся в
+конверте `{format, schema, sha1, world}`; флаг `--strict` у `run/show/
+chronicle/metrics/journal/replay` принимает только конверт с проверенной
+суммой (старый формат без конверта отклоняется). Миграции схем снапшотов
+(v1→v2→v3) — в `server/world/migrations.js`, golden-снапшот v1 — в
+`server/tests/fixtures/world-v1.json`. Эти же проверки собраны
 в `.github/workflows/ci.yml`: `npm test`, `npm run test:server`,
 `npm run lint`, `npm run coverage`, `npm run bench`, предыстория 6×20 сидов,
 `npm run bench:live`, `npm run bench:sandbox`.

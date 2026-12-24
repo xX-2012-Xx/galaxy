@@ -70,10 +70,10 @@ function saveText(text, file) {
   return abs;
 }
 
-function loadEngine(file) {
+function loadEngine(file, strict) {
   if (!file || file === true) throw new Error('Укажите файл мира: --file=server/out/<сид>.json');
   const text = fs.readFileSync(file, 'utf8');
-  return Engine.restore(text);
+  return Engine.restore(text, { strict: !!strict });
 }
 
 function cmdNew(args) {
@@ -203,7 +203,7 @@ function cmdPrehistory(args) {
 }
 
 function cmdRun(args) {
-  const engine = loadEngine(args.file);
+  const engine = loadEngine(args.file, args.strict);
   const days = Math.max(0, num(args.days, 100));
   const t0 = perf.nowMs();
   engine.advanceDays(days);
@@ -227,6 +227,7 @@ function cmdReplay(args) {
   const baseText = fs.readFileSync(String(args.file), 'utf8');
   const journal = JSON.parse(fs.readFileSync(String(args.journal), 'utf8'));
   if (!Array.isArray(journal)) throw new Error('Журнал команд должен быть JSON-массивом');
+  if (args.strict) Engine.restore(baseText, { strict: true }); // проверка конверта и суммы до реплея
   let to = args.to != null && args.to !== true ? num(args.to, null) : null;
   if (to == null) {
     to = 0;
@@ -250,7 +251,7 @@ function cmdReplay(args) {
 }
 
 function cmdJournal(args) {
-  const engine = loadEngine(args.file);
+  const engine = loadEngine(args.file, args.strict);
   const list = engine.world.journal || [];
   const limit = Math.max(1, Math.round(num(args.limit, 40)));
   const slice = list.slice(-limit);
@@ -268,14 +269,14 @@ function cmdJournal(args) {
 }
 
 function cmdShow(args) {
-  const engine = loadEngine(args.file);
+  const engine = loadEngine(args.file, args.strict);
   const desc = engine.describe();
   if (args.json) console.log(JSON.stringify(desc, null, 2));
   else console.log(formatWorld(desc));
 }
 
 function cmdChronicle(args) {
-  const engine = loadEngine(args.file);
+  const engine = loadEngine(args.file, args.strict);
   const world = engine.world;
   const limit = Math.max(1, Math.round(num(args.limit, 40)));
   const type = args.type && args.type !== true ? String(args.type) : null;
@@ -298,7 +299,7 @@ function cmdChronicle(args) {
 }
 
 function cmdMetrics(args) {
-  const engine = loadEngine(args.file);
+  const engine = loadEngine(args.file, args.strict);
   const world = engine.world;
   const ctx = engine.ctx;
   const desc = engine.describe();
@@ -346,8 +347,9 @@ function help() {
     '      пресеты: ' + ['balanced', 'trade', 'faith', 'dynasties', 'machines', 'frontiers'].join(', ') + ';',
     '      с --seeds=N — пакетная проверка метрик на N сидах с проверкой целевых диапазонов;',
     '      с --sandbox — мини-песочница 12×12 (3–6 держав, 1–2 космических вида) для быстрой отладки механик',
-    '  run --file=файл [--days=100] [--save=файл] [--quiet]',
-    '      прогнать N игровых дней без игроков и показать итог',
+    '  run --file=файл [--days=100] [--save=файл] [--quiet] [--strict]',
+    '      прогнать N игровых дней без игроков и показать итог;',
+    '      --strict — принимать только снапшот-конверт с контрольной суммой',
     '  show --file=файл [--json]',
     '      показать состояние мира (державы, войны, события)',
     '  chronicle --file=файл [--limit=40] [--type=war_declared] [--json]',

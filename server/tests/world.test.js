@@ -61,7 +61,7 @@ test('tech: дерево 84 узла, многословная маска (3 с�
   assert.strictEqual(tech.knows(1, 'gravgen'), false);
   assert.ok(Array.isArray(tech.fromNumber(1)) && tech.fromNumber(1)[0] === 1);
   assert.strictEqual(tech.knownCount(tech.maskUpToEra(4)), tech.NODES.filter((n) => n.era <= 4).length);
-  // исходное ядро (30 узлов) — для калибровки предыстории
+  // исходное ядро (30 узлов) отмечено флагом core как метаданные
   assert.strictEqual(tech.NODES.filter((n) => n.core).length, 30);
   assert.ok(tech.NODES.every((n) => n.era >= 0 && n.era <= 5 && n.cost > 0 && n.name && n.branch));
 });

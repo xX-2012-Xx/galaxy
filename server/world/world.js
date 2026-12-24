@@ -282,46 +282,27 @@ function createWorld(opts, geoOverride) {
   return world;
 }
 
-/**
- * Миграции схем снапшотов: MIGRATIONS[from](world) → world (следующая версия).
- * Старые снапшоты доигрывают до текущей схемы при восстановлении.
- */
-const MIGRATIONS = {
-  1(world) {
-    if (!Array.isArray(world.journal)) world.journal = [];
-    if (!Number.isFinite(world.commandSeq)) world.commandSeq = 0;
-    if (!world.archive || typeof world.archive !== 'object') world.archive = { events: 0, byType: {} };
-    if (!world.archive.byType || typeof world.archive.byType !== 'object') world.archive.byType = {};
-    return world;
-  },
-  2(world) {
-    // Маска технологий: uint32 → массив 32-битных слов (дерево выросло до 84 узлов).
-    const polities = Array.isArray(world.polities) ? world.polities : [];
-    for (let i = 0; i < polities.length; i++) {
-      const p = polities[i];
-      if (!Array.isArray(p.techMask)) p.techMask = tech.fromNumber(p.techMask);
-    }
-    return world;
-  }
+const migrations = require('./migrations.js');
+
+const LIMITS = {
+  polities: 10000,
+  species: 1000,
+  frontier: 100000,
+  ruins: 200000,
+  chronicle: 20000,
+  journal: 200000,
+  provinces: 200000
 };
 
-function migrateWorld(world) {
-  let w = world;
-  let guard = 0;
-  while (w.schema < CONST.SCHEMA) {
-    const from = w.schema;
-    const step = MIGRATIONS[from];
-    if (!step) throw new Error('Снапшот повреждён: нет миграции схемы ' + from);
-    w = step(w);
-    w.schema = from + 1;
-    if (++guard > 100) throw new Error('Снапшот повреждён: слишком много миграций');
-  }
-  return w;
+function isNum(v) {
+  return typeof v === 'number' && Number.isFinite(v);
 }
 
 /**
- * Проверка структуры снапшота до восстановления: лучше понятная ошибка
- * «снапшот повреждён», чем падение внутри движка на первом же тике.
+ * Проверка структуры и связей снапшота до восстановления. Сначала миграция
+ * старой схемы до текущей, затем глубокая проверка (державы, провинции,
+ * отношения, фронтир, войны, договоры, Хроника, журнал): лучше понятная
+ * ошибка «снапшот повреждён», чем падение внутри движка на первом же тике.
  */
 function validateWorld(world) {
   if (!world || typeof world !== 'object' || Array.isArray(world)) {
@@ -331,23 +312,169 @@ function validateWorld(world) {
   if (world.schema > CONST.SCHEMA) {
     throw new Error('Снапшот новее движка: схема ' + world.schema + ', поддерживается ' + CONST.SCHEMA);
   }
-  if (world.schema < 1) throw new Error('Снапшот повреждён: неизвестная схема ' + world.schema);
-  migrateWorld(world);
+  if (world.schema < 1 || !Number.isInteger(world.schema)) {
+    throw new Error('Снапшот повреждён: неизвестная схема ' + world.schema);
+  }
+  migrations.migrateWorld(world);
+
   const problems = [];
   const arrays = ['species', 'polities', 'wars', 'treaties', 'frontier', 'ruins', 'chronicle', 'lastEvents', 'journal'];
   for (let i = 0; i < arrays.length; i++) {
     if (!Array.isArray(world[arrays[i]])) problems.push('нет массива ' + arrays[i]);
   }
-  if (!Number.isFinite(world.commandSeq)) problems.push('нет commandSeq');
+  if (!isNum(world.commandSeq)) problems.push('нет commandSeq');
   if (!world.rel || typeof world.rel !== 'object' || Array.isArray(world.rel)) problems.push('нет таблицы отношений rel');
   if (!world.settings || typeof world.settings !== 'object') problems.push('нет settings');
-  else if (!(world.settings.macroIntervalDays > 0)) problems.push('некорректный settings.macroIntervalDays');
-  if (!world.stats || typeof world.stats !== 'object') problems.push('нет stats');
-  if (!Number.isFinite(world.t)) problems.push('некорректное время t');
+  else if (!(isNum(world.settings.macroIntervalDays) && world.settings.macroIntervalDays > 0)) {
+    problems.push('некорректный settings.macroIntervalDays');
+  }
+  if (!world.stats || typeof world.stats !== 'object' || Array.isArray(world.stats)) problems.push('нет stats');
+  if (!(isNum(world.t) && world.t >= 0)) problems.push('некорректное время t');
   if (typeof world.seed !== 'string' || !world.seed) problems.push('нет seed');
-  if (!Number.isFinite(world.tickSeq)) problems.push('нет tickSeq');
-  if (problems.length) throw new Error('Снапшот повреждён: ' + problems.join('; '));
+  if (!isNum(world.tickSeq) || world.tickSeq < 0) problems.push('нет tickSeq');
+  if (problems.length) throw new Error('Снапшот повреждён: ' + problems.slice(0, 6).join('; '));
+
+  if (world.polities.length > LIMITS.polities) problems.push('слишком много держав: ' + world.polities.length);
+  if (world.species.length > LIMITS.species) problems.push('слишком много видов: ' + world.species.length);
+  if (world.frontier.length > LIMITS.frontier) problems.push('слишком большой фронтир: ' + world.frontier.length);
+  if (world.ruins.length > LIMITS.ruins) problems.push('слишком много руин: ' + world.ruins.length);
+  if (world.chronicle.length > LIMITS.chronicle) problems.push('слишком длинная Хроника: ' + world.chronicle.length);
+  if (world.journal.length > LIMITS.journal) problems.push('слишком длинный журнал команд: ' + world.journal.length);
+
+  const speciesIds = new Set();
+  for (let i = 0; i < world.species.length; i++) {
+    const sp = world.species[i];
+    if (!sp || typeof sp !== 'object' || !isNum(sp.id) || speciesIds.has(sp.id)) {
+      problems.push('некорректный вид: ' + (sp && sp.id));
+    } else {
+      speciesIds.add(sp.id);
+    }
+  }
+
+  const polityIds = new Set();
+  const provIds = new Set();
+  const provOwner = new Map(); // planetId -> polityId
+  let provCount = 0;
+  for (let i = 0; i < world.polities.length; i++) {
+    const p = world.polities[i];
+    if (!p || typeof p !== 'object') { problems.push('держава не объект'); continue; }
+    if (!isNum(p.id) || polityIds.has(p.id)) { problems.push('некорректный/повторный id державы ' + p.id); continue; }
+    polityIds.add(p.id);
+    const tag = 'держава ' + p.id + ': ';
+    if (!speciesIds.has(p.speciesId)) problems.push(tag + 'неизвестный вид ' + p.speciesId);
+    if (!isNum(p.treasury)) problems.push(tag + 'казна не число');
+    if (!(isNum(p.stability) && p.stability >= 0 && p.stability <= 1)) problems.push(tag + 'стабильность вне 0..1');
+    if (!(isNum(p.legitimacy) && p.legitimacy >= 0 && p.legitimacy <= 1)) problems.push(tag + 'легитимность вне 0..1');
+    if (!(isNum(p.taxRate) && p.taxRate > 0 && p.taxRate < 1)) problems.push(tag + 'ставка налога вне 0..1');
+    if (!(isNum(p.militaryShare) && p.militaryShare >= 0 && p.militaryShare <= 1)) problems.push(tag + 'военная доля вне 0..1');
+    if (!Array.isArray(p.techMask) || p.techMask.length !== tech.WORDS ||
+        p.techMask.some((w) => !Number.isInteger(w) || w < 0 || w > 0xffffffff)) {
+      problems.push(tag + 'маска технологий некорректна');
+    }
+    if (!p.ruler || typeof p.ruler !== 'object' || typeof p.ruler.name !== 'string' || !isNum(p.ruler.age)) {
+      problems.push(tag + 'нет правителя');
+    }
+    if (!p.research || !isNum(p.research.points) || p.research.points < 0) problems.push(tag + 'нет исследований');
+    if (!p.summary || !isNum(p.summary.pop) || !isNum(p.summary.balanceYear)) problems.push(tag + 'сводка не посчитана');
+    if (!Array.isArray(p.provinces) || !p.provinces.length) { problems.push(tag + 'нет провинций'); continue; }
+    let hasCapital = false;
+    for (let k = 0; k < p.provinces.length; k++) {
+      const prov = p.provinces[k];
+      provCount++;
+      if (!prov || typeof prov !== 'object') { problems.push(tag + 'провинция не объект'); continue; }
+      if (!isNum(prov.id) || provIds.has(prov.id)) problems.push(tag + 'некорректный/повторный id провинции ' + prov.id);
+      else provIds.add(prov.id);
+      if (prov.kind === 'capital') hasCapital = true;
+      else if (prov.kind !== 'colony') problems.push(tag + 'неизвестный тип провинции ' + prov.kind);
+      if (!Number.isInteger(prov.hex) || prov.hex < 0 || prov.hex >= 14400) problems.push(tag + 'гекс провинции вне карты');
+      if (!isNum(prov.pop) || prov.pop < 0) problems.push(tag + 'население провинции некорректно');
+      if (!(isNum(prov.cap) && prov.cap > 0)) problems.push(tag + 'ёмкость провинции некорректна');
+      if (!isNum(prov.planetId)) problems.push(tag + 'нет planetId у провинции');
+      else if (provOwner.has(prov.planetId)) problems.push('планета ' + prov.planetId + ' занята двумя провинциями');
+      else provOwner.set(prov.planetId, p.id);
+    }
+    if (!hasCapital) problems.push(tag + 'нет столицы');
+    if (!world.rel[p.id] || typeof world.rel[p.id] !== 'object') problems.push(tag + 'нет строки отношений');
+  }
+  if (provCount > LIMITS.provinces) problems.push('слишком много провинций: ' + provCount);
+
+  for (const key in world.rel) {
+    const row = world.rel[key];
+    if (!polityIds.has(Number(key))) { problems.push('rel: ссылка на несуществующую державу ' + key); continue; }
+    if (!row || typeof row !== 'object' || Array.isArray(row)) { problems.push('rel[' + key + ']: не объект'); continue; }
+    for (const k2 in row) {
+      const v = row[k2];
+      if (!polityIds.has(Number(k2))) problems.push('rel[' + key + ']: ссылка на несуществующую державу ' + k2);
+      if (!(isNum(v) && v >= -100 && v <= 100)) problems.push('rel[' + key + '][' + k2 + ']: значение вне -100..100');
+    }
+  }
+
+  const frontierPlanets = new Set();
+  for (let i = 0; i < world.frontier.length; i++) {
+    const f = world.frontier[i];
+    if (!f || typeof f !== 'object') { problems.push('фронтир: запись не объект'); continue; }
+    if (!isNum(f.planetId)) problems.push('фронтир: нет planetId');
+    else if (frontierPlanets.has(f.planetId)) problems.push('фронтир: дубль планеты ' + f.planetId);
+    else frontierPlanets.add(f.planetId);
+    if (!Number.isInteger(f.hex) || f.hex < 0 || f.hex >= 14400) problems.push('фронтир: гекс вне карты');
+    if (!isNum(f.ownerId)) problems.push('фронтир: некорректный владелец');
+    else if (f.ownerId !== 0) {
+      if (!polityIds.has(f.ownerId)) problems.push('фронтир: владелец ' + f.ownerId + ' не существует (' + f.name + ')');
+      else if (provOwner.get(f.planetId) !== f.ownerId) problems.push('фронтир: мир ' + f.name + ' не совпадает с провинцией владельца');
+    } else if (provOwner.has(f.planetId)) {
+      problems.push('фронтир: свободный мир ' + f.name + ' уже занят провинцией');
+    }
+  }
+
+  for (let i = 0; i < world.ruins.length; i++) {
+    const r = world.ruins[i];
+    if (!r || typeof r !== 'object' || !isNum(r.planetId) || typeof r.name !== 'string') problems.push('руина без planetId/имени');
+  }
+  for (let i = 0; i < world.wars.length; i++) {
+    const w = world.wars[i];
+    if (!w || typeof w !== 'object' || !isNum(w.id)) { problems.push('война без id'); continue; }
+    if (!polityIds.has(w.a) || !polityIds.has(w.b)) problems.push('война #' + w.id + ' с несуществующей державой');
+    if (w.a === w.b) problems.push('война #' + w.id + ' сама с собой');
+    if (!isNum(w.scoreA)) problems.push('война #' + w.id + ': счёт не число');
+  }
+  for (let i = 0; i < world.treaties.length; i++) {
+    const tr = world.treaties[i];
+    if (!tr || typeof tr !== 'object' || !polityIds.has(tr.a) || !polityIds.has(tr.b)) problems.push('договор с несуществующей державой');
+  }
+
+  let lastEv = -Infinity;
+  for (let i = 0; i < world.chronicle.length; i++) {
+    const ev = world.chronicle[i];
+    if (!ev || typeof ev !== 'object' || !isNum(ev.id) || !isNum(ev.t) || typeof ev.text !== 'string') {
+      problems.push('битое событие Хроники');
+      break;
+    }
+    if (ev.id <= lastEv) { problems.push('id событий Хроники не возрастают'); break; }
+    lastEv = ev.id;
+  }
+  let lastSeq = -Infinity;
+  for (let i = 0; i < world.journal.length; i++) {
+    const c = world.journal[i];
+    if (!c || typeof c !== 'object' || typeof c.type !== 'string' || !isNum(c.seq) || !isNum(c.t)) {
+      problems.push('битая запись журнала команд');
+      break;
+    }
+    if (c.seq <= lastSeq) { problems.push('seq журнала команд не возрастают'); break; }
+    lastSeq = c.seq;
+  }
+  if (!world.archive || typeof world.archive !== 'object' || !isNum(world.archive.events) || world.archive.events < 0 ||
+      !world.archive.byType || typeof world.archive.byType !== 'object') {
+    problems.push('битый архив Хроники');
+  }
+
+  if (problems.length) {
+    const head = problems.slice(0, 6).join('; ');
+    throw new Error('Снапшот повреждён: ' + head + (problems.length > 6 ? ' … и ещё ' + (problems.length - 6) : ''));
+  }
   return world;
 }
 
-module.exports = { createWorld, validateWorld, migrateWorld, MIGRATIONS };
+module.exports = {
+  createWorld, validateWorld,
+  migrateWorld: migrations.migrateWorld, MIGRATIONS: migrations.MIGRATIONS
+};

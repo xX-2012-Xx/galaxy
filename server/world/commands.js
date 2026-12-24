@@ -42,7 +42,7 @@ const HANDLERS = {
     const b = ctx.byId.get(cmd.defenderId);
     if (!a || !b) return { ok: false, why: 'держава не найдена' };
     if (a.id === b.id) return { ok: false, why: 'нельзя объявить войну самому себе' };
-    if (diplomacy.hasWar(world, a.id, b.id)) return { ok: false, why: 'уже воюют' };
+    if (diplomacy.hasWarCtx(ctx, world, a.id, b.id)) return { ok: false, why: 'уже воюют' };
     const reason = typeof cmd.reason === 'string' && cmd.reason ? cmd.reason : wars.REASONS[0];
     const war = wars.declareWar(ctx, world, a, b, reason);
     return { ok: true, warId: war.id };

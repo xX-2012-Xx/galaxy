@@ -109,7 +109,7 @@ function decide(ctx, world, p, nearPolities) {
     let best = null;
     for (let i = 0; i < neighbors.length; i++) {
       const n = neighbors[i];
-      if (diplomacy.hasWar(world, p.id, n.q.id)) continue;
+      if (diplomacy.hasWarCtx(ctx, world, p.id, n.q.id)) continue;
       if (!best || n.rel > best.rel) best = n;
     }
     if (best && best.rel > 42 && !diplomacy.hasTreaty(world, p.id, best.q.id, 'trade', day) && rng.chance(0.25)) {
@@ -131,7 +131,7 @@ function decide(ctx, world, p, nearPolities) {
   }
 
   // --- 6. Мирное время: колонизация или подготовка войны ---
-  const atWarNow = diplomacy.isAtWar(world, p.id);
+  const atWarNow = diplomacy.isAtWarCtx(ctx, world, p.id);
   if (atWarNow) return;
 
   const lastColony = p.lastColonyDay == null ? -60 : p.lastColonyDay;
@@ -149,7 +149,7 @@ function decide(ctx, world, p, nearPolities) {
   for (let i = 0; i < neighbors.length; i++) {
     const n = neighbors[i];
     const q = n.q;
-    if (diplomacy.hasWar(world, p.id, q.id)) continue;
+    if (diplomacy.hasWarCtx(ctx, world, p.id, q.id)) continue;
     if (n.rel > relThreshold) continue;
     if (diplomacy.hasTreaty(world, p.id, q.id, 'peace', day)) continue;
     const qs = q.summary || { military: 0, atWar: false };

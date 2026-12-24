@@ -32,10 +32,11 @@ function changeRel(world, a, b, delta) {
   return setRel(world, a, b, getRel(world, a, b) + delta);
 }
 
-// --- Кэш войн на тик (не сериализуется: хранится как невидимое свойство мира) ---
-// Перестраивается при смене массива world.wars (например, w.wars = filter(...))
-// и сбрасывается явно при изменении массива на месте.
-function buildWarIndex(world) {
+// --- Кэш войн на тик (живёт в runtime-контексте ctx, не сериализуется) ---
+// Контекст пересоздаётся при restore, а simulateMacro сбрасывает кэш в начале
+// каждого тика и мутирующие операции (война/мир/распад) сбрасывают его явно.
+// Так нет скрытого состояния на world, которое можно забыть инвалидировать.
+function buildWarState(world) {
   const byA = new Map();
   const ids = new Set();
   const wars = world.wars || [];
@@ -51,35 +52,45 @@ function buildWarIndex(world) {
     ids.add(w.a);
     ids.add(w.b);
   }
-  const idx = { byA, ids, ref: wars };
-  try {
-    Object.defineProperty(world, '_warIndex', { value: idx, configurable: true, writable: true, enumerable: false });
-  } catch (err) {
-    world._warIndex = idx;
-  }
-  return idx;
+  return { byA, ids };
 }
 
-function warIndex(world) {
-  const idx = world._warIndex;
-  if (idx && idx.ref === world.wars) return idx;
-  return buildWarIndex(world);
+function warState(ctx, world) {
+  if (!ctx) return buildWarState(world);
+  if (!ctx.warState) ctx.warState = buildWarState(world);
+  return ctx.warState;
 }
 
-function invalidateWarIndex(world) {
-  if (world && world._warIndex) {
-    try { delete world._warIndex; } catch (err) { world._warIndex = null; }
-  }
-  return world;
+function invalidateWarState(ctx) {
+  if (ctx) ctx.warState = null;
 }
 
+/** Линейный поиск по world.wars (без контекста; используется редко/в тестах). */
 function hasWar(world, a, b) {
-  const row = warIndex(world).byA.get(a);
-  return !!(row && row.has(b));
+  const wars = world.wars || [];
+  for (let i = 0; i < wars.length; i++) {
+    const w = wars[i];
+    if ((w.a === a && w.b === b) || (w.a === b && w.b === a)) return true;
+  }
+  return false;
 }
 
 function isAtWar(world, id) {
-  return warIndex(world).ids.has(id);
+  const wars = world.wars || [];
+  for (let i = 0; i < wars.length; i++) {
+    if (wars[i].a === id || wars[i].b === id) return true;
+  }
+  return false;
+}
+
+/** Быстрые версии через кэш тика (ctx). */
+function hasWarCtx(ctx, world, a, b) {
+  const row = warState(ctx, world).byA.get(a);
+  return !!(row && row.has(b));
+}
+
+function isAtWarCtx(ctx, world, id) {
+  return warState(ctx, world).ids.has(id);
 }
 
 /** Есть ли действующий договор типа type между a и b на день day. */
@@ -122,6 +133,6 @@ function pruneTreaties(world, day) {
 }
 
 module.exports = {
-  clamp, getRel, setRel, changeRel, hasWar, isAtWar, hasTreaty, signTreaty, pruneTreaties,
-  warIndex, invalidateWarIndex
+  clamp, getRel, setRel, changeRel, hasWar, isAtWar, hasWarCtx, isAtWarCtx,
+  invalidateWarState, hasTreaty, signTreaty, pruneTreaties
 };

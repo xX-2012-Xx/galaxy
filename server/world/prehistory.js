@@ -382,7 +382,6 @@ function chooseHistTarget(sim, civ, agg) {
   const late = [];
   for (let i = 0; i < availAll.length; i++) {
     const idx = availAll[i];
-    if (!tech.NODES[idx].core) continue; // предыстория калибрована по исходным 30 узлам
     const node = tech.NODES[idx];
     if (node.key === 'gravgen') continue;
     if (node.era >= 5) {
@@ -511,8 +510,6 @@ function makeSimPeace(sim, war, year, rng) {
       site.ownerId = winner.id;
       site.ruin = false;
       winner.provinces.push(ceded);
-      winner.provRev = (winner.provRev || 0) + 1;
-      loser.provRev = (loser.provRev || 0) + 1;
       loser.stability = clamp(loser.stability - 0.08, 0, 1);
       loser.legitimacy = clamp(loser.legitimacy - 0.07, 0, 1);
       winner.stability = clamp(winner.stability + 0.04, 0, 1);
@@ -571,24 +568,38 @@ function applyFriction(sim, year, pairDist) {
 
 /**
  * Расстояние между державами с кэшем на прогон: пересчитывается, только если
- * у одной из держав изменился состав провинций (provRev).
+ * изменился состав провинций (подпись по siteId считается автоматически).
  */
-function pairDistance(sim, key, A, B) {
+function pairDistance(sim, key, A, B, sigs) {
   let X = A;
   let Y = B;
   if (X.id > Y.id) { const t = X; X = Y; Y = t; }
-  const ra = X.provRev || 0;
-  const rb = Y.provRev || 0;
+  const sa = sigs.get(X.id);
+  const sb = sigs.get(Y.id);
   const cache = sim._pairDist || (sim._pairDist = new Map());
   const ent = cache.get(key);
-  if (ent && ent.ra === ra && ent.rb === rb) return ent.d;
+  if (ent && ent.sa === sa && ent.sb === sb) return ent.d;
   const d = civDistance(sim, X, Y);
-  cache.set(key, { ra, rb, d });
+  cache.set(key, { sa, sb, d });
   return d;
 }
 
+function civProvinceSig(civ) {
+  const pr = civ.provinces;
+  let s = String(pr.length);
+  for (let i = 0; i < pr.length; i++) s += ',' + pr[i].siteId;
+  return s;
+}
+
 function tensionsAndWars(sim, year, preset) {
-  const pairDist = (key, A, B) => pairDistance(sim, key, A, B);
+  // Подписи провинций и расстояния пар держав переиспользуются трением и
+  // проверкой войны; державы между этими вызовами провинции не меняют.
+  const sigs = new Map();
+  for (let i = 0; i < sim.civs.length; i++) {
+    const c = sim.civs[i];
+    if (c.alive) sigs.set(c.id, civProvinceSig(c));
+  }
+  const pairDist = (key, A, B) => pairDistance(sim, key, A, B, sigs);
   applyFriction(sim, year, pairDist);
   const keys = Object.keys(sim.tensions);
   for (let ki = 0; ki < keys.length; ki++) {
@@ -760,7 +771,6 @@ function splinterSim(sim, civ, year, rng) {
   }
   if (idx < 0) return null;
   const prov = provs.splice(idx, 1)[0];
-  civ.provRev = (civ.provRev || 0) + 1;
   civ.stability = clamp(civ.stability - 0.05, 0, 1);
   civ.legitimacy = clamp(civ.legitimacy - 0.04, 0, 1);
   let restore = false;
@@ -891,7 +901,6 @@ function tryColonizeSim(sim, civ, year, agg, rng) {
   donor.pop -= take;
   const newPop = Math.max(900, take + 800);
   civ.provinces.push({ siteId: best, kind: 'colony', pop: newPop, foundedYear: year });
-  civ.provRev = (civ.provRev || 0) + 1;
   civ.lastColonyYear = year;
   civ.stats.coloniesFounded = (civ.stats.coloniesFounded || 0) + 1;
   sim.world.stats.coloniesFounded = (sim.world.stats.coloniesFounded || 0) + 1;
@@ -937,7 +946,6 @@ function updateCiv(sim, civ, year, shock, preset) {
         ruinSite(sim, site, civ, prov, year, rng, 'shock');
       }
     }
-    civ.provRev = (civ.provRev || 0) + 1;
     agg = computeAggregates(sim, civ);
   }
 

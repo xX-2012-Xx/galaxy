@@ -58,9 +58,10 @@ function pack(world) {
 
 /**
  * Обратная операция к pack. Принимает и старый формат (просто мир без
- * конверта). Бросает Error с понятной причиной, если конверт/сумма битые.
+ * конверта), если не передан opts.requireEnvelope (строгий режим).
+ * Бросает Error с понятной причиной, если конверт/сумма битые.
  */
-function unpack(text) {
+function unpack(text, opts) {
   const parsed = JSON.parse(text);
   if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && parsed.format === SNAP_FORMAT) {
     if (typeof parsed.sha1 !== 'string' || !parsed.world || typeof parsed.world !== 'object') {
@@ -71,10 +72,14 @@ function unpack(text) {
     }
     return parsed.world;
   }
+  if (opts && opts.requireEnvelope) throw new Error('старый формат снапшота без конверта');
   return parsed;
 }
 
+/** Максимальный размер текста снапшота (защита от гигантских/битых файлов). */
+const MAX_SNAPSHOT_CHARS = 16 * 1024 * 1024;
+
 module.exports = {
   stringify, parse, clone, sha1, mapReplacer, mapReviver,
-  pack, unpack, SNAP_FORMAT, SNAP_FORMAT_VERSION
+  pack, unpack, SNAP_FORMAT, SNAP_FORMAT_VERSION, MAX_SNAPSHOT_CHARS
 };

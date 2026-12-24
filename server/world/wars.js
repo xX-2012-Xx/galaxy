@@ -32,7 +32,7 @@ function declareWar(ctx, world, attacker, defender, reason) {
     reason: reason || REASONS[0]
   };
   world.wars.push(war);
-  diplomacy.invalidateWarIndex(world);
+  diplomacy.invalidateWarState(ctx);
   diplomacy.changeRel(world, attacker.id, defender.id, -30);
   world.stats.warsDeclared = (world.stats.warsDeclared || 0) + 1;
   const capB = defender.provinces[0] ? defender.provinces[0].name : null;
@@ -144,7 +144,7 @@ function tick(ctx, world, dtDays, dtYears) {
     const B = ctx.byId.get(war.b);
     if (!A || !B) {
       world.wars.splice(wi, 1);
-      diplomacy.invalidateWarIndex(world);
+      diplomacy.invalidateWarState(ctx);
       continue;
     }
     const rng = rngFor(world.seed, 'war', war.id, world.tickSeq);
@@ -178,7 +178,7 @@ function tick(ctx, world, dtDays, dtYears) {
     if (Math.abs(war.scoreA) >= 45 || duration >= 120 || (duration >= 60 && rng.chance(0.25))) {
       makePeace(ctx, world, war);
       world.wars.splice(wi, 1);
-      diplomacy.invalidateWarIndex(world);
+      diplomacy.invalidateWarState(ctx);
     }
   }
 }
@@ -190,7 +190,7 @@ function endWar(ctx, world, warId) {
     if (war.id !== warId) continue;
     makePeace(ctx, world, war);
     world.wars.splice(i, 1);
-    diplomacy.invalidateWarIndex(world);
+    diplomacy.invalidateWarState(ctx);
     return { ok: true, warId };
   }
   return { ok: false, why: 'война не найдена: ' + warId };

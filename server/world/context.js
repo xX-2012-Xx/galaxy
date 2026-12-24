@@ -36,7 +36,7 @@ function removePolity(ctx, world, id) {
     const w = world.wars[i];
     if (w.a === id || w.b === id) world.wars.splice(i, 1);
   }
-  diplomacy.invalidateWarIndex(world);
+  diplomacy.invalidateWarState(ctx);
   for (let i = world.treaties.length - 1; i >= 0; i--) {
     const tr = world.treaties[i];
     if (tr.a === id || tr.b === id) world.treaties.splice(i, 1);

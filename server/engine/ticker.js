@@ -26,9 +26,9 @@ class Ticker {
   addTask(name, intervalHours, fn, phaseHours) {
     if (!(intervalHours > 0)) throw new Error('Ticker: intervalHours must be > 0');
     const phase = phaseHours || 0;
-    let due = Math.ceil((this.t - phase + 1e-9) / intervalHours) * intervalHours + phase;
-    if (due <= this.t + 1e-9) due += intervalHours;
-    this.tasks.push({ name, intervalHours, nextDue: due, fn, order: this.tasks.length });
+    const due = Math.ceil((this.t - phase + 1e-9) / intervalHours) * intervalHours + phase;
+    const firstDue = due <= this.t + 1e-9 ? due + intervalHours : due;
+    this.tasks.push({ name, intervalHours, nextDue: firstDue, lastDue: firstDue - intervalHours, fn, order: this.tasks.length });
     return this;
   }
 
@@ -49,8 +49,11 @@ class Ticker {
       if (!best) break;
       if (++guard > 10000000) throw new Error('Ticker: guard overflow');
       const tDue = best.nextDue;
-      const dtHours = tDue - this.t;
+      // Дельта считается от предыдущего срока задачи, а не от последней
+      // остановки advanceTo: разбиение прогона на куски не должно менять шаг.
+      const dtHours = tDue - best.lastDue;
       this.t = tDue;
+      best.lastDue = tDue;
       best.nextDue = tDue + best.intervalHours;
       best.fn(dtHours, tDue, best.name);
     }

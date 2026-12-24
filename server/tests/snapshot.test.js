@@ -82,6 +82,37 @@ test('chronicle: при переполнении старые события с�
   assert.strictEqual(back.world.archive.byType.test_event, w.archive.byType.test_event);
 });
 
+test('snapshot: глубокая проверка вложенных данных и строгий режим (только конверт)', () => {
+  const serialize = require('../engine/serialize.js');
+  const a = Engine.create({ seed: 'snap-deep-1', polities: 8 });
+  const base = a.snapshot();
+  const deep = [
+    [(w) => { w.polities[0].provinces[0].pop = 'много'; }, /население провинции/],
+    [(w) => { w.polities[0].provinces[0].hex = 99999; }, /гекс провинции вне карты/],
+    [(w) => { w.polities[0].techMask = [1, 2]; }, /маска технологий/],
+    [(w) => { w.rel[1][2] = 300; }, /значение вне -100/],
+    [(w) => { w.rel[1][999] = 5; }, /ссылка на несуществующую державу 999/],
+    [(w) => { w.frontier[0].ownerId = 999; }, /владелец 999 не существует/],
+    [(w) => { w.frontier[0].hex = 20000; }, /фронтир: гекс вне карты/],
+    [(w) => { w.wars.push({ id: 1, a: 1, b: 999, scoreA: 0 }); }, /с несуществующей державой/],
+    [(w) => { w.polities[0].provinces[0].kind = 'castle'; }, /неизвестный тип провинции/],
+    [(w) => { w.frontier.push({ planetId: 123, hex: 1, ownerId: 0, name: 'дубль' }); w.frontier.push({ planetId: 123, hex: 2, ownerId: 0, name: 'дубль2' }); }, /дубль планеты/]
+  ];
+  for (const [mutate, re] of deep) {
+    const w = serialize.clone(base);
+    mutate(w);
+    assert.throws(() => Engine.restore(w), re);
+  }
+  const legacy = serialize.stringify(a.world);
+  assert.throws(() => Engine.restore(legacy, { strict: true }), /Снапшот повреждён: старый формат снапшота без конверта/);
+  assert.throws(() => Engine.restore(base, { strict: true }), /Снапшот повреждён: старый формат/);
+  // строгий режим принимает конверт и проверяет сумму
+  const strictOk = Engine.restore(a.snapshotText(), { strict: true });
+  assert.strictEqual(strictOk.snapshotHash(), a.snapshotHash());
+  // лимит размера срабатывает до разбора JSON
+  assert.throws(() => Engine.restore(' '.repeat(serialize.MAX_SNAPSHOT_CHARS + 1)), /слишком большой/);
+});
+
 test('snapshot: восстановление из объекта не разделяет ссылки с оригиналом', () => {
   const a = Engine.create({ seed: 'snap-2', polities: 8 });
   const snap = a.snapshot();

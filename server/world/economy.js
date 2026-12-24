@@ -24,7 +24,7 @@ function computePolity(ctx, world, p, dtDays, dtYears) {
   const sp = ctx.speciesById.get(p.speciesId);
   const m = p.techMods;
   const stab = p.stability;
-  const atWar = diplomacy.isAtWar(world, p.id);
+  const atWar = diplomacy.isAtWarCtx(ctx, world, p.id);
 
   let pop = 0;
   let foodProd = 0;

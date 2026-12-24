@@ -8,6 +8,8 @@ require('./determinism.test.js');
 require('./live.test.js');
 require('./prehistory.test.js');
 require('./crisis.test.js');
+require('./migrations.test.js');
+require('./fuzz.test.js');
 require('./commands.test.js');
 require('./cli.test.js');
 

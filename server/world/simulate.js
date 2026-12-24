@@ -17,8 +17,9 @@ const CONST = require('./const.js');
 
 function simulateMacro(ctx, world, dtDays) {
   const dtYears = dtDays / CONST.DAYS_PER_YEAR;
-  // 0. Чистка истёкших договоров (иначе они копятся в снапшоте годами).
+  // 0. Чистка истёкших договоров и свежий кэш войн на тик.
   diplomacy.pruneTreaties(world, events.dayOf(world));
+  diplomacy.invalidateWarState(ctx);
 
   // 1. Агрегаты, рост населения, казна, бюджетные показатели.
   economy.tick(ctx, world, dtDays, dtYears);

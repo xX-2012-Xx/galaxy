@@ -52,19 +52,31 @@ class Engine {
     return new Engine(world, ctx, o);
   }
 
-  /** Восстановить движок из снапшота (JSON-строка/конверт или объект мира). */
+  /**
+   * Восстановить движок из снапшота (JSON-строка/конверт или объект мира).
+   * opts.strict === true — принимать только конверт с контрольной суммой.
+   */
   static restore(snapshot, opts) {
+    const o = opts || {};
     let world;
     try {
-      world = typeof snapshot === 'string' ? serialize.unpack(snapshot) : serialize.clone(snapshot);
+      if (typeof snapshot === 'string') {
+        if (snapshot.length > serialize.MAX_SNAPSHOT_CHARS) {
+          throw new Error('конверт снапшота слишком большой (' + snapshot.length + ' символов)');
+        }
+        world = serialize.unpack(snapshot, { requireEnvelope: !!o.strict });
+      } else {
+        if (o.strict) throw new Error('старый формат снапшота без конверта (передан объект)');
+        world = serialize.clone(snapshot);
+      }
     } catch (err) {
       const msg = err && err.message ? err.message : String(err);
-      if (/контрольная сумма|конверт/.test(msg)) throw new Error('Снапшот повреждён: ' + msg);
+      if (/контрольная сумма|конверт|старый формат/.test(msg)) throw new Error('Снапшот повреждён: ' + msg);
       throw new Error('Снапшот повреждён: некорректный JSON (' + msg + ')');
     }
     validateWorld(world);
     const ctx = createContext(world);
-    return new Engine(world, ctx, opts);
+    return new Engine(world, ctx, o);
   }
 
   runMacro(dtHours) {
