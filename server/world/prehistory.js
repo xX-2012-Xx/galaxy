@@ -458,13 +458,18 @@ function researchCiv(sim, civ, year, agg, preset) {
 // ---------------------------------------------------------------------------
 // Дипломатия: трения, войны, мир
 // ---------------------------------------------------------------------------
+// Ключ пары держав для напряжений: одно число (lo*100000+hi) вместо строки.
+function pairKey(aId, bId) {
+  return aId < bId ? aId * 100000 + bId : bId * 100000 + aId;
+}
+
 function addTension(sim, aId, bId, delta) {
   if (aId === bId) return;
   const lo = Math.min(aId, bId);
   const hi = Math.max(aId, bId);
   if (simPairAtWar(sim, lo, hi)) return;
-  const key = lo + ':' + hi;
-  sim.tensions[key] = clamp((sim.tensions[key] || 0) + delta, 0, 100);
+  const key = lo * 100000 + hi;
+  sim.tensions.set(key, clamp((sim.tensions.get(key) || 0) + delta, 0, 100));
 }
 
 function declareSimWar(sim, A, B, year, reason) {
@@ -554,15 +559,15 @@ function applyFriction(sim, year, pairDist) {
       const B = civs[j];
       if (!B.alive || B.id === A.id) continue;
       if (simPairAtWar(sim, A.id, B.id)) continue;
-      const key = A.id < B.id ? (A.id + ':' + B.id) : (B.id + ':' + A.id);
-      const cur = sim.tensions[key] || 0;
+      const key = pairKey(A.id, B.id);
+      const cur = sim.tensions.get(key) || 0;
       if (cur >= 80) continue;
       const d = pairDist ? pairDist(key, A, B) : civDistance(sim, A, B);
       if (d > sim.tune.frictionRange) continue;
       const chance = sim.tune.frictionChance * (1 + (A.speciesId !== B.speciesId ? 0.5 : 0) + A.ruler.traits.aggression * 0.8);
       if (!A.rng.chance(chance)) continue;
       const delta = (sim.tune.frictionRange + 1 - d) * sim.tune.frictionPerHex + A.rng.int(3);
-      if (delta > 0) sim.tensions[key] = clamp(cur + delta, 0, 100);
+      if (delta > 0) sim.tensions.set(key, clamp(cur + delta, 0, 100));
     }
   }
   void year;
@@ -603,38 +608,37 @@ function tensionsAndWars(sim, year, preset) {
   }
   const pairDist = (key, A, B) => pairDistance(sim, key, A, B, sigs);
   applyFriction(sim, year, pairDist);
-  const keys = Object.keys(sim.tensions);
+  const keys = Array.from(sim.tensions.keys());
   for (let ki = 0; ki < keys.length; ki++) {
     const key = keys[ki];
-    let val = sim.tensions[key];
+    let val = sim.tensions.get(key);
     if (val == null) continue;
     if (val < 16) {
       val *= sim.tune.tensionDecay;
-      if (val < 1.5) delete sim.tensions[key];
-      else sim.tensions[key] = val;
+      if (val < 1.5) sim.tensions.delete(key);
+      else sim.tensions.set(key, val);
       continue;
     }
-    const sep = key.indexOf(':');
-    const aId = +key.slice(0, sep);
-    const bId = +key.slice(sep + 1);
+    const aId = Math.floor(key / 100000);
+    const bId = key % 100000;
     const A = sim.byId.get(aId);
     const B = sim.byId.get(bId);
-    if (!A || !B || !A.alive || !B.alive) { delete sim.tensions[key]; continue; }
-    if (simPairAtWar(sim, aId, bId)) { sim.tensions[key] = val * sim.tune.tensionDecay; continue; }
-    if (simCivAtWar(sim, A.id)) { sim.tensions[key] = val * 0.9; continue; }
-    if (val < sim.tune.warMinTension) { sim.tensions[key] = val * sim.tune.tensionDecay; continue; }
-    if (year < (A.noWarUntil || 0) || year < (B.noWarUntil || 0)) { sim.tensions[key] = val * 0.94; continue; }
+    if (!A || !B || !A.alive || !B.alive) { sim.tensions.delete(key); continue; }
+    if (simPairAtWar(sim, aId, bId)) { sim.tensions.set(key, val * sim.tune.tensionDecay); continue; }
+    if (simCivAtWar(sim, A.id)) { sim.tensions.set(key, val * 0.9); continue; }
+    if (val < sim.tune.warMinTension) { sim.tensions.set(key, val * sim.tune.tensionDecay); continue; }
+    if (year < (A.noWarUntil || 0) || year < (B.noWarUntil || 0)) { sim.tensions.set(key, val * 0.94); continue; }
     const chance = clamp(((val - sim.tune.warMinTension) / 100) * sim.tune.warChanceBase * (0.5 + A.ruler.traits.aggression * 1.0) * preset.war, 0, 0.12);
-    if (!A.rng.chance(chance)) { sim.tensions[key] = val * sim.tune.tensionDecay; continue; }
-    if (pairDist(key, A, B) > sim.tune.warRange) { sim.tensions[key] = val * sim.tune.tensionDecay; continue; }
+    if (!A.rng.chance(chance)) { sim.tensions.set(key, val * sim.tune.tensionDecay); continue; }
+    if (pairDist(key, A, B) > sim.tune.warRange) { sim.tensions.set(key, val * sim.tune.tensionDecay); continue; }
     const aggA = A.agg || computeAggregates(sim, A);
     const aggB = B.agg || computeAggregates(sim, B);
     if (aggA.military < aggB.military * (0.65 - A.ruler.traits.aggression * 0.2)) {
-      sim.tensions[key] = val * 0.85;
+      sim.tensions.set(key, val * 0.85);
       continue;
     }
     declareSimWar(sim, A, B, year, WAR_REASONS[A.rng.int(WAR_REASONS.length)]);
-    sim.tensions[key] = 0;
+    sim.tensions.set(key, 0);
   }
 }
 
@@ -806,9 +810,8 @@ function collapseSim(sim, civ, year, rng) {
   for (let i = sim.wars.length - 1; i >= 0; i--) {
     if (sim.wars[i].a === civ.id || sim.wars[i].b === civ.id) sim.wars.splice(i, 1);
   }
-  for (const key in sim.tensions) {
-    const sep = key.indexOf(':');
-    if (+key.slice(0, sep) === civ.id || +key.slice(sep + 1) === civ.id) delete sim.tensions[key];
+  for (const key of Array.from(sim.tensions.keys())) {
+    if (Math.floor(key / 100000) === civ.id || key % 100000 === civ.id) sim.tensions.delete(key);
   }
   for (let i = 0; i < sim.civs.length; i++) {
     const c = sim.civs[i];
@@ -1455,7 +1458,7 @@ function generatePrehistory(opts) {
   const sim = {
     seed, years, preset, presetKey, geo, region, sites, species: speciesList,
     speciesById: new Map(), drive, cosmicSpeciesIds: cosmicIds, cosmicCount,
-    ctx: null, civs: [], byId: new Map(), tensions: {}, wars: [], shocks: [],
+    ctx: null, civs: [], byId: new Map(), tensions: new Map(), wars: [], shocks: [],
     nextCivId: 0, nextWarId: 1, world: null, currentShock: null, timeline: [],
     sandbox, tune
   };

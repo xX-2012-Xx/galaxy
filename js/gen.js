@@ -342,6 +342,11 @@
       frozen:      ['water', 'hydrogen', 'oxygen', 'iron', 'stone']
     };
     const TYPE_KEYS = ['desert', 'continental', 'ocean', 'metal', 'gasGiant', 'solidGiant', 'frozen'];
+    // Пул ресурсов без соли/титановой руды и код «ледяного мира» не меняются —
+    // считаем один раз, а не на каждой планете.
+    const FILTERED_POOL = {};
+    for (const k in RAW_POOL) FILTERED_POOL[k] = RAW_POOL[k].filter(x => x !== 'salt' && x !== 'titaniumOre');
+    const FROZEN_CODE = D.PLANET_TYPES.findIndex(t => t.key === 'frozen');
 
     // ---------- Крупные спутники ----------
     const MOON_META = {
@@ -431,7 +436,7 @@
       let temp = 278 * Math.pow(starInfo.lum, 0.25) / Math.sqrt(distance) - 273 + greenhouse;
       temp = Math.max(-230, Math.min(1200, Math.round(temp)));
 
-      const pool = (RAW_POOL[tkey] || RAW_POOL.desert).filter(k => k !== 'salt' && k !== 'titaniumOre');
+      const pool = FILTERED_POOL[tkey] || FILTERED_POOL.desert;
       const depositCount = 3 + rndP.int(4);
       const deposits = {};
       const chosen = rndP.shuffle(pool.slice()).slice(0, Math.min(depositCount, pool.length));
@@ -444,10 +449,9 @@
 
       // ледяной мир: водный мир, замёрзший ниже −60 °C
       if (!isDwarf && surfaceWater && temp <= -60 && (tkey === 'ocean' || tkey === 'continental')) {
-        const frozenCode = D.PLANET_TYPES.findIndex(t => t.key === 'frozen');
-        if (frozenCode >= 0) {
-          typeCode = frozenCode;
-          ptype = D.PLANET_TYPES[frozenCode];
+        if (FROZEN_CODE >= 0) {
+          typeCode = FROZEN_CODE;
+          ptype = D.PLANET_TYPES[FROZEN_CODE];
           tkey = 'frozen';
           // «много воды на поверхности»: вода должна быть и в залежах,
           // иначе подлёдные сценарии биосферы не сработают

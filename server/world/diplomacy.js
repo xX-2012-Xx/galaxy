@@ -151,25 +151,34 @@ function treatyPartners(ctx, world, type, id, day) {
     const stamp = type + '|' + day + '|' + world.treaties.length;
     if (!ctx.partnerState || ctx.partnerState.stamp !== stamp) {
       const byId = new Map();
-      const ps = world.polities;
-      for (let i = 0; i < ps.length; i++) {
-        const a = ps[i].id;
-        for (let j = i + 1; j < ps.length; j++) {
-          const b = ps[j].id;
-          if (!hasTreaty(world, a, b, type, day)) continue;
-          byId.set(a, (byId.get(a) || 0) + 1);
-          byId.set(b, (byId.get(b) || 0) + 1);
-        }
+      const seen = new Set();
+      const list = world.treaties;
+      for (let i = 0; i < list.length; i++) {
+        const tr = list[i];
+        if (tr.type !== type) continue;
+        if (tr.untilDay != null && tr.untilDay <= day) continue;
+        const pk = tr.a < tr.b ? tr.a * 100000 + tr.b : tr.b * 100000 + tr.a;
+        if (seen.has(pk)) continue;
+        seen.add(pk);
+        byId.set(tr.a, (byId.get(tr.a) || 0) + 1);
+        byId.set(tr.b, (byId.get(tr.b) || 0) + 1);
       }
       ctx.partnerState = { stamp, byId };
     }
     return ctx.partnerState.byId.get(id) || 0;
   }
   let n = 0;
-  const ps = world.polities;
-  for (let i = 0; i < ps.length; i++) {
-    const q = ps[i];
-    if (q.id !== id && hasTreaty(world, id, q.id, type, day)) n++;
+  const seen = new Set();
+  const list = world.treaties;
+  for (let i = 0; i < list.length; i++) {
+    const tr = list[i];
+    if (tr.type !== type) continue;
+    if (tr.untilDay != null && tr.untilDay <= day) continue;
+    if (tr.a !== id && tr.b !== id) continue;
+    const pk = tr.a < tr.b ? tr.a * 100000 + tr.b : tr.b * 100000 + tr.a;
+    if (seen.has(pk)) continue;
+    seen.add(pk);
+    n++;
   }
   return n;
 }
