@@ -135,7 +135,7 @@ function pruneTreaties(world, day) {
 /** Кэшированная на текущий день/набор договоров проверка hasTreaty (ctx — runtime). */
 function hasTreatyCtx(ctx, world, a, b, type, day) {
   if (!ctx) return hasTreaty(world, a, b, type, day);
-  const stamp = day + '|' + world.treaties.length;
+  const stamp = day + '|' + world.treaties.length + '|' + (world.nextTreatyId || 0);
   if (!ctx.treatyState || ctx.treatyState.stamp !== stamp) ctx.treatyState = { stamp, map: new Map() };
   const key = (a < b ? a + ':' + b : b + ':' + a) + '|' + type;
   const map = ctx.treatyState.map;
@@ -148,7 +148,7 @@ function hasTreatyCtx(ctx, world, a, b, type, day) {
 /** Число действующих договоров типа type у державы (кэш в ctx на день/набор договоров). */
 function treatyPartners(ctx, world, type, id, day) {
   if (ctx) {
-    const stamp = type + '|' + day + '|' + world.treaties.length;
+    const stamp = type + '|' + day + '|' + world.treaties.length + '|' + (world.nextTreatyId || 0);
     if (!ctx.partnerState || ctx.partnerState.stamp !== stamp) {
       const byId = new Map();
       const seen = new Set();
@@ -196,7 +196,7 @@ function alliancePartners(ctx, world, id, day) {
 /** Сколько даней держава платит (out) и получает (in) на день day. */
 function tributeBalance(ctx, world, id, day) {
   if (ctx) {
-    const stamp = day + '|' + world.treaties.length;
+    const stamp = day + '|' + world.treaties.length + '|' + (world.nextTreatyId || 0);
     if (!ctx.tributeState || ctx.tributeState.stamp !== stamp) {
       const out = new Map();
       const inc = new Map();

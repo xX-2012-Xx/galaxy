@@ -232,6 +232,30 @@ function pickCradleSites(sites, count, rng, geo, minStart) {
 
 function makeShockSchedule(rng, years, wavesOverride) {
   const waves = wavesOverride || (3 + rng.int(2)); // 3 или 4 волны
+  if (years < 420) {
+    // Короткая предыстория: волны равномерно внутри 12–85% срока, без отрицательных лет.
+    const first = Math.max(2, Math.round(years * 0.12));
+    const last = Math.max(first + 2 * waves, Math.round(years * 0.85));
+    const span = Math.max(1, last - first);
+    const list = [];
+    for (let i = 0; i < waves; i++) list.push(Math.round(first + span * i / Math.max(1, waves - 1)));
+    const types = ['пандемия', 'климатический кризис', 'великая смута', 'нашествие', 'тёмные века'];
+    rng.shuffle(types);
+    const out = [];
+    for (let i = 0; i < list.length; i++) {
+      out.push({
+        index: i + 1,
+        year: list[i],
+        duration: 4 + rng.int(3),
+        severity: round3(0.30 + rng.next() * 0.14),
+        type: types[i % types.length],
+        lostColonies: 0,
+        splinters: 0,
+        collapses: 0
+      });
+    }
+    return out;
+  }
   const lastAgo = 120 + rng.int(280);              // 120–399 лет назад
   const last = years - lastAgo;
   // Опорные доли от последней волны: ранние волны бьют по молодым колониям,
@@ -797,6 +821,9 @@ function collapseSim(sim, civ, year, rng) {
   }
   const nProv = civ.provinces.length;
   for (let i = 0; i < civ.provinces.length; i++) {
+    // Если вид лишился всех держав, столица уцелеет под новое племя — руину
+    // на её месте не ставим (иначе получится руина на живой провинции).
+    if (!others && i === 0) continue;
     const pr = civ.provinces[i];
     const site = sim.sites[pr.siteId];
     site.ownerId = 0;
@@ -1130,6 +1157,23 @@ function finalize(sim) {
   }
   w.nextPolityId = sim.nextCivId + 1;
 
+  // Активные войны на момент открытия (до сводок, чтобы atWar/расходы были верными).
+  for (let i = 0; i < sim.wars.length; i++) {
+    const sw = sim.wars[i];
+    if (!sim.byId.has(sw.a) || !sim.byId.has(sw.b) || sw.a === sw.b) continue;
+    w.wars.push({
+      id: sw.id, a: sw.a, b: sw.b,
+      // Война продолжается с момента открытия мира, а не «висит» годами и не
+      // закрывается на первом же тике по лимиту длительности.
+      startDay: dayOpen,
+      scoreA: Math.round(clamp(sw.scoreA, -100, 100)),
+      battles: sw.battles || 0,
+      lastBattleScore: Math.round(sw.lastBattleScore || 0),
+      reason: sw.reason
+    });
+  }
+  w.nextWarId = sim.nextWarId;
+
   // Сводки и цели исследований
   const ctx0 = { speciesById };
   for (let i = 0; i < w.polities.length; i++) {
@@ -1159,21 +1203,6 @@ function finalize(sim) {
       diplomacy.setRel(w, A.id, B.id, clamp(Math.round(v), -85, 55));
     }
   }
-
-  // Активные войны на момент открытия
-  for (let i = 0; i < sim.wars.length; i++) {
-    const sw = sim.wars[i];
-    if (!sim.byId.has(sw.a) || !sim.byId.has(sw.b) || sw.a === sw.b) continue;
-    w.wars.push({
-      id: sw.id, a: sw.a, b: sw.b,
-      startDay: Math.round(sw.startYear * DAYS),
-      scoreA: Math.round(clamp(sw.scoreA, -100, 100)),
-      battles: sw.battles || 0,
-      lastBattleScore: Math.round(sw.lastBattleScore || 0),
-      reason: sw.reason
-    });
-  }
-  w.nextWarId = sim.nextWarId;
 
   // Фронтир
   for (let i = 0; i < sim.sites.length; i++) {

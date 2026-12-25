@@ -194,6 +194,38 @@ test('prehistory: живой мир после предыстории — сму
   assert.ok(ruinsGrew, 'распад оставляет руины');
 });
 
+test('prehistory: активные войны на открытии не закрываются в первый тик, сводки знают о войне', () => {
+  const w = prehistory.generatePrehistory({ seed: 'history-5', preset: 'balanced' });
+  assert.ok(w.wars.length > 0, 'на открытии мира есть активные войны');
+  const parties = new Set();
+  for (const war of w.wars) {
+    assert.strictEqual(war.startDay, w.t / 24, 'война стартует с открытия мира');
+    parties.add(war.a);
+    parties.add(war.b);
+  }
+  for (const p of w.polities) {
+    if (parties.has(p.id)) assert.strictEqual(p.summary.atWar, true, 'сводка воюющей державы: atWar=true');
+  }
+  const e = Engine.restore(serialize.stringify(w));
+  const peaces0 = e.world.stats.peaces;
+  e.advanceDays(10);
+  for (const id of w.wars.map((x) => x.id)) {
+    assert.ok(e.world.wars.some((x) => x.id === id), 'война #' + id + ' пережила первый тик');
+  }
+  assert.strictEqual(e.world.stats.peaces, peaces0, 'мир по лимиту длительности не заключён на первом тике');
+});
+
+test('prehistory: короткая предыстория (50 и 200 лет) — волны и легенды в положительных годах', () => {
+  for (const years of [50, 200]) {
+    const w = prehistory.generatePrehistory({ seed: 'short-' + years, years });
+    assert.ok(w.history.waves.length >= 3, 'волны есть');
+    for (const sh of w.history.waves) {
+      assert.ok(sh.year > 0 && sh.year < years, years + ': год волны ' + sh.year + ' вне (0, ' + years + ')');
+    }
+    for (const lg of w.legends) assert.ok(lg.year > 0 && lg.year < years, 'легенда в положительном году');
+  }
+});
+
 test('sandbox: мини-песочница — детерминизм, цели, структура и набор участков', () => {
   const w1 = prehistory.generateSandbox({ seed: 'sb-1', preset: 'balanced' });
   const w2 = prehistory.generateSandbox({ seed: 'sb-1', preset: 'balanced' });

@@ -2,13 +2,13 @@
   "note": "Baseline покрытия строк по группам (обновлять: node server/bench/coverage.js --update-baseline). Порог: общий уровень ≥ minTotalLinesPct, группа не ниже своего baseline − maxDropPct.",
   "minTotalLinesPct": 70,
   "maxDropPct": 1,
-  "updated": "2026-12-25T07:56:06.170Z",
+  "updated": "2026-12-25T08:08:22.528Z",
   "baseline": {
     "server": {
-      "linesPct": 91.4,
-      "funcsPct": 43.1,
-      "lines": 4823,
-      "covered": 4408
+      "linesPct": 92.8,
+      "funcsPct": 43.2,
+      "lines": 4848,
+      "covered": 4501
     },
     "client": {
       "linesPct": 61.4,
@@ -17,10 +17,10 @@
       "covered": 6187
     },
     "total": {
-      "linesPct": 71.1,
-      "funcsPct": 47,
-      "lines": 14892,
-      "covered": 10595
+      "linesPct": 71.6,
+      "funcsPct": 47.1,
+      "lines": 14917,
+      "covered": 10688
     }
   }
 }

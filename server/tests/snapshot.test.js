@@ -108,7 +108,8 @@ test('snapshot: глубокая проверка вложенных данны�
     [(w) => { w.frontier[0].hex = 20000; }, /фронтир: гекс вне карты/],
     [(w) => { w.wars.push({ id: 1, a: 1, b: 999, scoreA: 0 }); }, /с несуществующей державой/],
     [(w) => { w.polities[0].provinces[0].kind = 'castle'; }, /неизвестный тип провинции/],
-    [(w) => { w.frontier.push({ planetId: 123, hex: 1, ownerId: 0, name: 'дубль' }); w.frontier.push({ planetId: 123, hex: 2, ownerId: 0, name: 'дубль2' }); }, /дубль планеты/]
+    [(w) => { w.frontier.push({ planetId: 123, hex: 1, ownerId: 0, name: 'дубль' }); w.frontier.push({ planetId: 123, hex: 2, ownerId: 0, name: 'дубль2' }); }, /дубль планеты/],
+    [(w) => { const prov = w.polities[0].provinces[0]; w.ruins.push({ id: 1, name: 'Руина', planetId: prov.planetId, hex: prov.hex }); }, /руина на планете живой провинции/]
   ];
   for (const [mutate, re] of deep) {
     const w = serialize.clone(base);

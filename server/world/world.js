@@ -429,6 +429,7 @@ function validateWorld(world) {
   for (let i = 0; i < world.ruins.length; i++) {
     const r = world.ruins[i];
     if (!r || typeof r !== 'object' || !isNum(r.planetId) || typeof r.name !== 'string') problems.push('руина без planetId/имени');
+    else if (provOwner.has(r.planetId)) problems.push('руина на планете живой провинции: ' + r.name);
   }
   for (let i = 0; i < world.wars.length; i++) {
     const w = world.wars[i];

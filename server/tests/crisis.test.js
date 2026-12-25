@@ -55,6 +55,25 @@ test('diplomacy: союз даёт бонус к стабильности, allia
   assert.strictEqual(diplomacy.alliancePartners(a.ctx, wa, pa.id, day + 3000), 0);
 });
 
+test('diplomacy: кэш договоров видит замену договора при том же их количестве', () => {
+  const e = Engine.create({ seed: 'treaty-cache-1', polities: 8 });
+  const w = e.world;
+  const ctx = e.ctx;
+  const day = events.dayOf(w);
+  const p = w.polities;
+  diplomacy.signTreaty(w, p[0].id, p[1].id, 'trade', day, 2);
+  assert.strictEqual(diplomacy.hasTreatyCtx(ctx, w, p[0].id, p[1].id, 'trade', day), true);
+  assert.strictEqual(diplomacy.tradePartners(ctx, w, p[0].id, day), 1);
+  // убираем договор и добавляем другой в тот же день — количество то же, состав другой
+  w.treaties.splice(0, 1);
+  diplomacy.signTreaty(w, p[2].id, p[3].id, 'trade', day, 2);
+  assert.strictEqual(w.treaties.length, 1);
+  assert.strictEqual(diplomacy.hasTreatyCtx(ctx, w, p[0].id, p[1].id, 'trade', day), false, 'старый договор больше не действует');
+  assert.strictEqual(diplomacy.hasTreatyCtx(ctx, w, p[2].id, p[3].id, 'trade', day), true, 'новый договор виден сразу');
+  assert.strictEqual(diplomacy.tradePartners(ctx, w, p[0].id, day), 0);
+  assert.strictEqual(diplomacy.tradePartners(ctx, w, p[2].id, day), 1);
+});
+
 test('politics: переворот при заговоре и низкой стабильности меняет правителя', () => {
   const e = Engine.create({ seed: 'coup-1', polities: 8 });
   const w = e.world;
