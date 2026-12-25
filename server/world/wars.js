@@ -113,7 +113,9 @@ function makePeace(ctx, world, war) {
       winner.stats.warsWon = (winner.stats.warsWon || 0) + 1;
       loser.stats.warsLost = (loser.stats.warsLost || 0) + 1;
       diplomacy.setRel(world, A.id, B.id, -15);
-      outcome = 'победа ' + winner.name + (reparations > 0 ? ', контрибуция ' + reparations : '');
+      // Побеждённый без колоний платит дань победителю 3 года (реальный минус к доходу).
+      diplomacy.signTreaty(world, loser.id, winner.id, 'tribute', day, 3);
+      outcome = 'победа ' + winner.name + (reparations > 0 ? ', контрибуция ' + reparations : '') + ', дань на 3 года';
       events.emit(world, 'reparations', {
         sig: 3,
         actors: [winner.id, loser.id],

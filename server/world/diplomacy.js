@@ -184,8 +184,40 @@ function alliancePartners(ctx, world, id, day) {
   return treatyPartners(ctx, world, 'alliance', id, day);
 }
 
+/** Сколько даней держава платит (out) и получает (in) на день day. */
+function tributeBalance(ctx, world, id, day) {
+  if (ctx) {
+    const stamp = day + '|' + world.treaties.length;
+    if (!ctx.tributeState || ctx.tributeState.stamp !== stamp) {
+      const out = new Map();
+      const inc = new Map();
+      const list = world.treaties;
+      for (let i = 0; i < list.length; i++) {
+        const tr = list[i];
+        if (tr.type !== 'tribute') continue;
+        if (tr.untilDay != null && tr.untilDay <= day) continue;
+        out.set(tr.a, (out.get(tr.a) || 0) + 1);
+        inc.set(tr.b, (inc.get(tr.b) || 0) + 1);
+      }
+      ctx.tributeState = { stamp, out, inc };
+    }
+    return { out: ctx.tributeState.out.get(id) || 0, in: ctx.tributeState.inc.get(id) || 0 };
+  }
+  let out = 0;
+  let inc = 0;
+  const list = world.treaties;
+  for (let i = 0; i < list.length; i++) {
+    const tr = list[i];
+    if (tr.type !== 'tribute') continue;
+    if (tr.untilDay != null && tr.untilDay <= day) continue;
+    if (tr.a === id) out++;
+    if (tr.b === id) inc++;
+  }
+  return { out, in: inc };
+}
+
 module.exports = {
   clamp, getRel, setRel, changeRel, hasWar, isAtWar, hasWarCtx, isAtWarCtx,
   invalidateWarState, hasTreaty, hasTreatyCtx, treatyPartners, tradePartners, alliancePartners,
-  signTreaty, pruneTreaties
+  tributeBalance, signTreaty, pruneTreaties
 };

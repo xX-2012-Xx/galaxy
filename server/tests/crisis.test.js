@@ -159,6 +159,33 @@ test('economy: торговый договор даёт бонус к доход
   assert.strictEqual(a.summary.tradePartners, 0, 'истёкший договор не даёт бонуса');
 });
 
+test('economy: дань по мирному договору — плательщик теряет доход, получатель получает', () => {
+  const e = Engine.create({ seed: 'tribute-1', polities: 8 });
+  const w = e.world;
+  const ctx = e.ctx;
+  const payer = w.polities[0];
+  const receiver = w.polities[1];
+  economy.computePolity(ctx, w, payer, 0, 0);
+  economy.computePolity(ctx, w, receiver, 0, 0);
+  const payerBase = payer.summary.incomeYear;
+  const recvBase = receiver.summary.incomeYear;
+  const war = wars.declareWar(ctx, w, receiver, payer, 'дань');
+  war.scoreA = 60;
+  wars.makePeace(ctx, w, war);
+  w.wars = w.wars.filter((x) => x.id !== war.id);
+  assert.ok(diplomacy.hasTreaty(w, payer.id, receiver.id, 'tribute', 0), 'дань подписана');
+  economy.computePolity(ctx, w, payer, 0, 0);
+  economy.computePolity(ctx, w, receiver, 0, 0);
+  assert.strictEqual(payer.summary.tributeOut, 1);
+  assert.strictEqual(receiver.summary.tributeIn, 1);
+  assert.ok(payer.summary.incomeYear < payerBase, 'плательщик дани беднее');
+  assert.ok(receiver.summary.incomeYear > recvBase, 'получатель дани богаче');
+  // через 3 года дань истекает
+  w.t = (3 * 365 + 1) * 24;
+  economy.computePolity(ctx, w, payer, 0, 0);
+  assert.strictEqual(payer.summary.tributeOut, 0);
+});
+
 test('wars: объявление войны и мирный договор с последствиями', () => {
   const e = Engine.create({ seed: 'war-1', polities: 8 });
   const w = e.world;

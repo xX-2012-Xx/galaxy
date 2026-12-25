@@ -48,7 +48,10 @@ function computePolity(ctx, world, p, dtDays, dtYears) {
   // Торговые договоры дают реальный бонус к доходу: +4% за партнёра, максимум +12%.
   const tradePartners = diplomacy.tradePartners(ctx, world, p.id, day);
   const tradeBonus = Math.min(0.12, tradePartners * 0.04);
-  const incomeYear = outputYear * p.taxRate * taxEff * (1 + m.income) * (1 + tradeBonus) * (atWar ? 0.9 : 1);
+  // Дань по мирному договору: ±5% дохода за договор (не больше двух в каждую сторону).
+  const tribute = diplomacy.tributeBalance(ctx, world, p.id, day);
+  const tributeMod = 1 + Math.min(0.10, tribute.in * 0.05) - Math.min(0.10, tribute.out * 0.05);
+  const incomeYear = outputYear * p.taxRate * taxEff * (1 + m.income) * (1 + tradeBonus) * tributeMod * (atWar ? 0.9 : 1);
 
   const adminCap = Math.max(1, 2 + m.admin + Math.floor(pop / 400000));
   const adminLoad = provs.length / adminCap;
@@ -97,7 +100,9 @@ function computePolity(ctx, world, p, dtDays, dtYears) {
     foodStress,
     atWar,
     tradePartners,
-    tradeBonus
+    tradeBonus,
+    tributeIn: tribute.in,
+    tributeOut: tribute.out
   };
 }
 
@@ -112,7 +117,7 @@ function emptySummary() {
     pop: 0, outputYear: 0, incomeYear: 0, expensesYear: 0, balanceYear: 0,
     incomeDay: 0, expensesDay: 0, scienceYear: 0, scienceDay: 0,
     military: 0, militaryPotential: 0, adminCap: 1, adminLoad: 0,
-    foodStress: 0, atWar: false, tradePartners: 0, tradeBonus: 0
+    foodStress: 0, atWar: false, tradePartners: 0, tradeBonus: 0, tributeIn: 0, tributeOut: 0
   };
 }
 
