@@ -325,6 +325,12 @@ async function main() {
           card.click();
           return true;
         })()`],
+        ['карточка открывает подробности державы', `(() => {
+          const d = document.getElementById('lwPolDetail');
+          return !!d && !d.classList.contains('lw-hidden') && d.innerHTML.indexOf('Ресурсы') >= 0 &&
+            d.innerHTML.indexOf('Провинции') >= 0 &&
+            document.getElementById('lwSide').innerHTML.indexOf('склад: еда') >= 0;
+        })()`],
         ['колесо мыши приближает карту', `(() => {
           const c = document.getElementById('lwMap');
           const r = c.getBoundingClientRect();
@@ -366,6 +372,47 @@ async function main() {
           if (!b) return false;
           b.click();
           return window.__living.camera.zoom === 1;
+        })()`],
+        ['фокус на провинции приближает карту', `(() => {
+          const prov = window.LIVING_WORLD.provinces[0];
+          if (!prov) return false;
+          window.__living.focusHex(prov.hex);
+          const ok = window.__living.camera.zoom > 1 && window.__living.hoverHex === prov.hex;
+          window.__living.resetView();
+          return ok;
+        })()`],
+        ['вкладки «Обзор» и «Хроника» переключаются, фильтр работает', `(() => {
+          const tabChron = document.querySelector('.lw-tab[data-tab="chronicle"]');
+          const tabPol = document.querySelector('.lw-tab[data-tab="polities"]');
+          if (!tabChron || !tabPol) return false;
+          tabChron.click();
+          const pane = document.getElementById('lwPaneChronicle');
+          if (!pane || pane.classList.contains('lw-hidden')) return false;
+          const sel = document.getElementById('lwChronType');
+          if (!sel || sel.options.length < 2) return false;
+          const total = (window.LIVING_WORLD.chronicle || []).length + (window.LIVING_WORLD.archived || []).length;
+          sel.value = 'battle';
+          sel.dispatchEvent(new Event('change', { bubbles: true }));
+          const filtered = document.querySelectorAll('#lwChronList .lw-ev').length;
+          sel.value = '';
+          sel.dispatchEvent(new Event('change', { bubbles: true }));
+          return filtered > 0 && filtered < total && document.querySelectorAll('#lwChronList .lw-ev').length === total;
+        })()`],
+        ['поиск по державам фильтрует список', `(() => {
+          const tabPol = document.querySelector('.lw-tab[data-tab="polities"]');
+          if (!tabPol) return false;
+          tabPol.click();
+          const back = document.getElementById('lwPolBack');
+          if (back) back.click();
+          const inp = document.getElementById('lwPolSearch');
+          if (!inp) return false;
+          const total = window.LIVING_WORLD.polities.length;
+          inp.value = window.LIVING_WORLD.polities[0].name;
+          inp.dispatchEvent(new Event('input', { bubbles: true }));
+          const found = document.querySelectorAll('#lwPolList .lw-card').length;
+          inp.value = '';
+          inp.dispatchEvent(new Event('input', { bubbles: true }));
+          return found >= 1 && found < total && document.querySelectorAll('#lwPolList .lw-card').length === total;
         })()`]
       ]);
     await scenario('экран племени (клик «Племя · прототип»)',
@@ -383,7 +430,7 @@ async function main() {
       '', 800, [
         ['меню видно', '!document.getElementById("menu").classList.contains("hidden")'],
         ['кнопка «Играть» есть', '!!document.getElementById("menuPlay")'],
-        ['кнопки «Живой мир» в меню нет', '!document.getElementById("menuLiving")']
+        ['кнопка «Живой мир» есть', '!!document.getElementById("menuLiving")']
       ]);
   } catch (err) {
     problems.push('сбой теста: ' + (err && err.message ? err.message : String(err)));

@@ -3571,6 +3571,7 @@
   };
 
   $('menuHow').onclick = showHow;
+  $('menuLiving').onclick = () => { location.href = 'living.html'; };
 
   I18N.renderButtons($('langs'));
   I18N.apply();
