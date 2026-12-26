@@ -291,7 +291,7 @@ server/
 ## Проверки
 
 ```powershell
-node server/tests/run.js                # 52 теста: RNG, мир, снапшот, детерминизм, 100 дней, предыстория, песочницы, кризисы, фронтир, войны, CLI
+node server/tests/run.js                # 58 тестов: RNG, мир, снапшот, детерминизм, 100 дней, предыстория, песочницы, кризисы, фронтир, войны, CLI
 node server/bench/bench.js              # бенчмарк живого движка + проверка бюджетов
 node server/bench/prehistory.js --seeds=50 --preset=all   # метрики предыстории на 300 сидах
 node server/bench/live.js --seeds=5 --days=1000           # живой прогон миров из предыстории
@@ -335,11 +335,15 @@ test:browser` идёт после профиля.
 
 Покрытие (`server/bench/coverage.js`) считается без внешних зависимостей по
 `NODE_V8_COVERAGE`: строки и функции production-файлов (тесты исключены).
-Порог: общий уровень строк ≥ 70%, каждая группа (`server/`, `js/`) не ниже
-своего baseline из `coverage-baseline.json` минус 1 п.п. Текущий baseline:
-сервер 92.6% строк, клиент 61.4%, всего 71.8% (функции 46.5%). После
-осознанного роста покрытия baseline обновляется командой
-`node server/bench/coverage.js --update-baseline`.
+Порог: общий уровень строк ≥ 70%; каждая группа (`server/`, `js/`) не ниже
+своего baseline из `coverage-baseline.json` — храповик только вверх
+(`maxDropPct = 0`); критические модули (`rng.js`, `serialize.js`, `ticker.js`,
+`migrations.js`, `commands.js`) — 100% строк. Baseline: сервер 92.8% строк,
+клиент 61.4%, всего 71.8% (функции 46.5%). После осознанного роста покрытия
+baseline обновляется командой `node server/bench/coverage.js --update-baseline`.
+Стражи архитектуры — `server/tests/architecture.test.js`: клиент не тянет
+сервер/node-модули, нет циклов `require`, большие файлы (`ui.js`, `tribe.js`,
+`tribe-ui.js`, `prehistory.js`, `game.js`) не растут, новые — до 1000 строк.
 
 При падении тестов, ошибке линтера, провале порога покрытия или бюджета любой
 бенчмарк (`bench.js`, `prehistory.js`, `live.js`, `coverage.js`) выходит с

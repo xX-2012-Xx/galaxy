@@ -35,6 +35,41 @@ test('RNG: диапазоны, weighted, shuffle, gauss конечны', () => {
   assert.deepStrictEqual(arr.slice().sort(), [1, 2, 3, 4, 5]);
 });
 
+test('RNG: дробные и булевы аргументы, child и запасной путь weighted', () => {
+  const a = rngFor('float-args', 1.25);
+  const b = rngFor('float-args', 1.25);
+  assert.strictEqual(a.next(), b.next());
+  assert.notStrictEqual(rngFor('float-args', 1).next(), rngFor('float-args', 1.25).next());
+  assert.notStrictEqual(hashParts(['a', true]), hashParts(['a', false]));
+  const child = rngFor('child-test').child();
+  const v = child.next();
+  assert.ok(v >= 0 && v < 1);
+  const r = rngFor('weighted-fallback');
+  r.next = () => 1; // r == total: цикл не вернул раньше — берём последний элемент
+  assert.strictEqual(r.weighted([['a', 1], ['b', 2]], (it) => it[1])[0], 'b');
+  assert.strictEqual(rngFor('weighted-zero').weighted([['a', 0]], () => 0), null);
+});
+
+test('RNG: pick и shuffle не выходят за границы массива', () => {
+  const r = rngFor('pick-test');
+  const arr = ['x', 'y', 'z'];
+  for (let i = 0; i < 50; i++) assert.ok(arr.indexOf(r.pick(arr)) >= 0);
+  const empty = r.weighted([], () => 1);
+  assert.strictEqual(empty, null);
+});
+
+test('Ticker: две задачи с одинаковым сроком идут в порядке регистрации', () => {
+  const { Ticker } = require('../engine/ticker.js');
+  const tk = new Ticker(0);
+  const order = [];
+  tk.addTask('a', 10, () => order.push('a'));
+  tk.addTask('b', 10, () => order.push('b'));
+  tk.advanceTo(10);
+  assert.deepStrictEqual(order, ['a', 'b']);
+  tk.advanceTo(25);
+  assert.deepStrictEqual(order, ['a', 'b', 'a', 'b']);
+});
+
 test('serialize: Map/Set/клон/хэш', () => {
   const o = { a: 1, m: new Map([['k', 2]]), s: new Set([1, 2, 3]) };
   const c = serialize.clone(o);
@@ -43,4 +78,5 @@ test('serialize: Map/Set/клон/хэш', () => {
   assert.ok(c.s instanceof Set);
   assert.strictEqual(c.s.size, 3);
   assert.strictEqual(serialize.sha1(serialize.stringify(o)), serialize.sha1(serialize.stringify(c)));
+  assert.throws(() => serialize.unpack('{"format":"hex-galaxy-snapshot","sha1":"x"}'), /конверт снапшота неполный/);
 });

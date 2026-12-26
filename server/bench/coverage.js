@@ -21,6 +21,15 @@ const { fileURLToPath } = require('node:url');
 const { spawnSync } = require('node:child_process');
 const perf = require('../engine/perf.js');
 
+// Критичные модули, где требуется полное покрытие строк (100%).
+const CRITICAL_100 = [
+  'server/engine/rng.js',
+  'server/engine/serialize.js',
+  'server/engine/ticker.js',
+  'server/world/migrations.js',
+  'server/world/commands.js'
+];
+
 const ROOT = path.resolve(__dirname, '..', '..');
 const BASELINE_FILE = path.join(ROOT, 'coverage-baseline.json');
 
@@ -186,7 +195,7 @@ function runCommands(tmpDir, commands) {
 }
 
 function loadBaseline() {
-  const defaults = { minTotalLinesPct: 70, maxDropPct: 1, baseline: {} };
+  const defaults = { minTotalLinesPct: 70, maxDropPct: 0, baseline: {} };
   if (!fs.existsSync(BASELINE_FILE)) return defaults;
   try {
     const raw = JSON.parse(fs.readFileSync(BASELINE_FILE, 'utf8'));
@@ -243,9 +252,23 @@ function evaluate(rep, cfg) {
     if (!g || !base || typeof base.linesPct !== 'number') continue;
     const need = base.linesPct - cfg.maxDropPct;
     checks.push({
-      name: suite.key + ' не ниже baseline (' + base.linesPct + '%) − ' + cfg.maxDropPct + ' п.п. = ' + perf.round1(need) + '%',
+      name: suite.key + (cfg.maxDropPct > 0
+        ? ' не ниже baseline (' + base.linesPct + '%) − ' + cfg.maxDropPct + ' п.п. = ' + perf.round1(need) + '%'
+        : ' не ниже baseline (' + base.linesPct + '%)'),
       value: perf.round1(g.linesPct),
       ok: g.linesPct + 1e-9 >= need
+    });
+  }
+  for (const file of CRITICAL_100) {
+    const row = rep.files.find((r) => r.file === file);
+    if (!row) {
+      checks.push({ name: '100% строк: ' + file + ' (нет в замере)', value: 0, ok: false });
+      continue;
+    }
+    checks.push({
+      name: '100% строк: ' + file + ' (' + row.covered + '/' + row.lines + ')',
+      value: row.linesPct * 100,
+      ok: row.covered === row.lines
     });
   }
   return checks;
@@ -299,7 +322,7 @@ function main(argv) {
 
   if (args['update-baseline']) {
     const baseline = {
-      note: 'Baseline покрытия строк по группам (обновлять: node server/bench/coverage.js --update-baseline). Порог: общий уровень ≥ minTotalLinesPct, группа не ниже своего baseline − maxDropPct.',
+      note: 'Baseline покрытия строк по группам — храповик только вверх (обновлять: node server/bench/coverage.js --update-baseline). Порог: общий уровень ≥ minTotalLinesPct, группа не ниже своего baseline (maxDropPct = 0), критические модули — 100% строк.',
       minTotalLinesPct: cfg.minTotalLinesPct,
       maxDropPct: cfg.maxDropPct,
       updated: rep.when,
@@ -309,14 +332,14 @@ function main(argv) {
       const g = rep.groups[suite.key];
       if (!g) continue;
       baseline.baseline[suite.key] = {
-        linesPct: perf.round1(g.linesPct),
+        linesPct: Math.floor(g.linesPct * 1000) / 1000,
         funcsPct: perf.round1(g.funcsPct),
         lines: g.lines,
         covered: g.covered
       };
     }
     baseline.baseline.total = {
-      linesPct: perf.round1(rep.total.linesPct),
+      linesPct: Math.floor(rep.total.linesPct * 1000) / 1000,
       funcsPct: perf.round1(rep.total.funcsPct),
       lines: rep.total.lines,
       covered: rep.total.covered

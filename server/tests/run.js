@@ -10,6 +10,7 @@ require('./prehistory.test.js');
 require('./crisis.test.js');
 require('./migrations.test.js');
 require('./fuzz.test.js');
+require('./architecture.test.js');
 require('./commands.test.js');
 require('./cli.test.js');
 
