@@ -383,7 +383,7 @@ async function main() {
       '', 800, [
         ['меню видно', '!document.getElementById("menu").classList.contains("hidden")'],
         ['кнопка «Играть» есть', '!!document.getElementById("menuPlay")'],
-        ['кнопка «Живой мир» есть', '!!document.getElementById("menuLiving")']
+        ['кнопки «Живой мир» в меню нет', '!document.getElementById("menuLiving")']
       ]);
   } catch (err) {
     problems.push('сбой теста: ' + (err && err.message ? err.message : String(err)));

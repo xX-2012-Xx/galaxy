@@ -232,7 +232,7 @@ function cmdView(args) {
   const abs = saveText(text, outFile);
   console.log('Живой мир для браузера: ' + abs + ' (' + Math.round(fs.statSync(abs).size / 1024) + ' КБ, ' +
     perf.fmtMs(perf.nowMs() - t0) + ', держав ' + engine.world.polities.length + ')');
-  console.log('Открыть: living.html (или кнопка «Живой мир» в меню игры)');
+  console.log('Открыть: living.html (отдельная страница, без кнопки в меню игры)');
 }
 
 function cmdReplay(args) {
