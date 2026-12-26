@@ -9,6 +9,7 @@ require('./live.test.js');
 require('./prehistory.test.js');
 require('./crisis.test.js');
 require('./migrations.test.js');
+require('./resources.test.js');
 require('./fuzz.test.js');
 require('./architecture.test.js');
 require('./commands.test.js');

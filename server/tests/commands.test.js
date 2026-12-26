@@ -97,6 +97,65 @@ test('commands: war, peace, colonize и полный реплей (снапшо�
   assert.throws(() => Engine.replay(prepared, a.world.journal.slice().reverse().map((c, i) => Object.assign({}, c, { seq: i + 1 })), 0), /Реплей/);
 });
 
+test('commands: build строит здание за казну и материалы, проверяется и реплеится', () => {
+  const base = Engine.create({ seed: 'cmd-build-1', polities: 8 });
+  const p0 = base.world.polities[0];
+  p0.treasury = 50000;
+  p0.stock.materials = 20000;
+  const prepared = base.snapshotText();
+  const provId = p0.provinces[0].id;
+
+  const a = Engine.restore(prepared);
+  const p = a.world.polities[0];
+  const prov = p.provinces[0];
+  const treasury0 = p.treasury;
+  const materials0 = p.stock.materials;
+  // Ошибки параметров: неизвестная держава, здание, провинция.
+  assert.strictEqual(a.applyCommand('build', { polityId: 999, provinceId: provId, building: 'farm' }).ok, false);
+  assert.strictEqual(a.applyCommand('build', { polityId: p.id, provinceId: provId, building: 'castle' }).ok, false);
+  assert.strictEqual(a.applyCommand('build', { polityId: p.id, provinceId: 999999, building: 'farm' }).ok, false);
+  // Максимальный уровень отклоняется.
+  prov.buildings.farm = 6;
+  assert.strictEqual(a.applyCommand('build', { polityId: p.id, provinceId: provId, building: 'farm' }).ok, false);
+  prov.buildings.farm = 1;
+  // Нехватка казны и материалов.
+  const savedTreasury = p.treasury, savedMat = p.stock.materials;
+  p.treasury = 10;
+  assert.strictEqual(a.applyCommand('build', { polityId: p.id, provinceId: provId, building: 'farm' }).ok, false);
+  p.treasury = savedTreasury;
+  p.stock.materials = 10;
+  assert.strictEqual(a.applyCommand('build', { polityId: p.id, provinceId: provId, building: 'farm' }).ok, false);
+  p.stock.materials = savedMat;
+  // Склад без материалов тоже даёт понятный отказ, а не падение.
+  const savedStock = p.stock;
+  p.stock = null;
+  assert.strictEqual(a.applyCommand('build', { polityId: p.id, provinceId: provId, building: 'farm' }).ok, false);
+  p.stock = savedStock;
+  p.stock.materials = savedMat;
+  assert.strictEqual(a.world.journal.length, 0, 'неуспешные команды не пишутся в журнал');
+
+  const res = a.applyCommand('build', { polityId: p.id, provinceId: provId, building: 'farm' });
+  assert.strictEqual(res.ok, true);
+  assert.strictEqual(res.seq, 1);
+  assert.strictEqual(prov.buildings.farm, 2, 'уровень здания вырос');
+  assert.strictEqual(p.treasury, treasury0 - 3000, 'списана казна (1500 × новый уровень)');
+  assert.strictEqual(p.stock.materials, materials0 - 1500, 'списаны материалы');
+  assert.strictEqual(a.world.stats.buildingsBuilt, 1);
+
+  // Если у провинции не было зданий — build создаёт набор по умолчанию.
+  const b = Engine.restore(prepared);
+  const pb = b.world.polities[0];
+  delete pb.provinces[0].buildings;
+  assert.strictEqual(b.applyCommand('build', { polityId: pb.id, provinceId: provId, building: 'works' }).ok, true);
+  assert.strictEqual(pb.provinces[0].buildings.works, 1);
+  assert.strictEqual(pb.provinces[0].buildings.farm, 1, 'базовые здания подставлены');
+
+  a.advanceDays(20);
+  const replay = Engine.replay(prepared, a.world.journal, a.world.t);
+  checkInvariants(replay);
+  assert.strictEqual(replay.snapshotHash(), a.snapshotHash(), 'build воспроизводится реплеем');
+});
+
 test('commands: CLI journal показывает записанные команды (JSON)', () => {
   const file = path.join(os.tmpdir(), 'galaxy-journal-test-' + process.pid + '.json');
   try {

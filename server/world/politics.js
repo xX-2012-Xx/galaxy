@@ -89,6 +89,8 @@ function updatePolity(ctx, world, p, dtDays, dtYears) {
   // перерасширение, долг, легитимность.
   let target = 0.5;
   target -= s.foodStress * 0.8;
+  const sh = s.resourceShortage;
+  if (sh) target -= sh.materials * 0.15 + sh.energy * 0.2 + sh.goods * 0.15;
   if (p.treasury >= 0) target += 0.03;
   else {
     const debtYears = (-p.treasury) / Math.max(1, s.incomeYear);
@@ -212,6 +214,7 @@ function splinterPolity(ctx, world, p, rng) {
     government: gov,
     ruler,
     provinces: [prov],
+    stock: economy.initialStock(prov.pop),
     treasury,
     taxRate: 0.2,
     militaryShare: 0.35,

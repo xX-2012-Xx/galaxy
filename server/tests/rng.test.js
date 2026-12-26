@@ -70,6 +70,23 @@ test('Ticker: две задачи с одинаковым сроком идут 
   assert.deepStrictEqual(order, ['a', 'b', 'a', 'b']);
 });
 
+test('perf: форматирование времени, чисел и процентов (без зависимости от нагрузки)', () => {
+  const perf = require('../engine/perf.js');
+  assert.strictEqual(perf.fmtMs(1500), '1.5 с');
+  assert.strictEqual(perf.fmtMs(12.34), '12.3 мс');
+  assert.strictEqual(perf.fmtMs(1.234), '1.23 мс');
+  assert.strictEqual(perf.fmtInt(1234567), '1 234 567');
+  assert.strictEqual(perf.fmtInt(-1200), '−1 200');
+  assert.strictEqual(perf.fmtPct(0.456), '45.6%');
+  assert.strictEqual(perf.fmtPct(0.456, 0), '46%');
+  assert.strictEqual(perf.round1(1.26), 1.3);
+  assert.strictEqual(perf.round2(1.236), 1.24);
+  const sw = new perf.Stopwatch();
+  assert.ok(sw.ms() >= 0);
+  assert.strictEqual(sw.reset(), sw);
+  assert.ok(sw.ms() >= 0);
+});
+
 test('serialize: Map/Set/клон/хэш', () => {
   const o = { a: 1, m: new Map([['k', 2]]), s: new Set([1, 2, 3]) };
   const c = serialize.clone(o);

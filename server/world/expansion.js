@@ -10,6 +10,7 @@ const CONST = require('./const.js');
 const tech = require('./tech.js');
 const events = require('./events.js');
 const planetMath = require('./planetmath.js');
+const economy = require('./economy.js');
 
 const COLONY_COST = 4000;
 const COLONISTS = 3000;
@@ -66,6 +67,8 @@ function tryColonize(ctx, world, p) {
     pop: colPop,
     cap: planetMath.capFor(target.hab),
     foodBase: planetMath.foodBaseFor(target.typeKey),
+    rich: target.rich || 1,
+    buildings: economy.defaultBuildings('colony'),
     foundedDay: day
   };
   const colonyIdx = p.provinces.length;

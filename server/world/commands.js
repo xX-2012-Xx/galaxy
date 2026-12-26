@@ -9,6 +9,8 @@
      war      { attackerId, defenderId, reason? } — объявить войну
      peace    { warId }                          — принудительный мир по войне
      colonize { polityId }                       — основать колонию (если можно)
+     build    { polityId, provinceId, building } — построить здание провинции
+              (building: farm | mine | plant | works; тратит казну и материалы)
    ========================================================================== */
 'use strict';
 
@@ -18,6 +20,10 @@ const wars = require('./wars.js');
 const expansion = require('./expansion.js');
 
 const clamp = diplomacy.clamp;
+
+const BUILDING_KEYS = ['farm', 'mine', 'plant', 'works'];
+const BUILDING_COST = 1500;
+const BUILDING_MAX = 6;
 
 const HANDLERS = {
   tax(world, ctx, cmd) {
@@ -56,6 +62,30 @@ const HANDLERS = {
     const p = ctx.byId.get(cmd.polityId);
     if (!p) return { ok: false, why: 'держава не найдена: ' + cmd.polityId };
     return expansion.tryColonize(ctx, world, p) ? { ok: true } : { ok: false, why: 'колонизация невозможна' };
+  },
+  build(world, ctx, cmd) {
+    const p = ctx.byId.get(cmd.polityId);
+    if (!p) return { ok: false, why: 'держава не найдена: ' + cmd.polityId };
+    const name = String(cmd.building || '');
+    if (BUILDING_KEYS.indexOf(name) < 0) return { ok: false, why: 'неизвестное здание: ' + name };
+    let prov = null;
+    for (let i = 0; i < p.provinces.length; i++) {
+      if (p.provinces[i].id === cmd.provinceId) { prov = p.provinces[i]; break; }
+    }
+    if (!prov) return { ok: false, why: 'провинция не найдена: ' + cmd.provinceId };
+    if (!prov.buildings) prov.buildings = { farm: 1, mine: 0, plant: 0, works: 0 };
+    const level = prov.buildings[name] || 0;
+    if (level >= BUILDING_MAX) return { ok: false, why: 'здание уже максимального уровня' };
+    const cost = BUILDING_COST * (level + 1);
+    const matCost = Math.round(cost * 0.5);
+    if (p.treasury < cost) return { ok: false, why: 'не хватает казны: нужно ' + cost };
+    if (!p.stock) p.stock = { food: 0, materials: 0, energy: 0, goods: 0 };
+    if (p.stock.materials < matCost) return { ok: false, why: 'не хватает материалов: нужно ' + matCost };
+    p.treasury -= cost;
+    p.stock.materials -= matCost;
+    prov.buildings[name] = level + 1;
+    world.stats.buildingsBuilt = (world.stats.buildingsBuilt || 0) + 1;
+    return { ok: true, provinceId: prov.id, building: name, level: level + 1, cost };
   }
 };
 

@@ -27,13 +27,24 @@ function checkInvariants(engine) {
       assert.ok(Number.isFinite(prov.pop) && prov.pop > 0, 'pop positive');
       assert.ok(prov.pop <= prov.cap * 1.5, 'pop not beyond cap');
       assert.ok(Number.isFinite(prov.cap) && prov.cap > 0);
+      assert.ok(Number.isFinite(prov.rich) && prov.rich > 0, 'province rich positive');
+      for (const b of ['farm', 'mine', 'plant', 'works']) {
+        assert.ok(Number.isFinite(prov.buildings[b]) && prov.buildings[b] >= 0, 'building ' + b + ' valid');
+      }
       assert.ok(prov.hex >= 0 && prov.hex < 14400);
       provOwner.set(prov.planetId, p.id);
     }
     assert.ok(hasCapital, 'every polity keeps its capital');
+    for (const r of ['food', 'materials', 'energy', 'goods']) {
+      assert.ok(Number.isFinite(p.stock[r]) && p.stock[r] >= 0, 'stock.' + r + ' valid');
+    }
     const s = p.summary;
     for (const k of ['pop', 'incomeYear', 'expensesYear', 'balanceYear', 'scienceDay', 'military', 'adminLoad', 'foodStress']) {
       assert.ok(Number.isFinite(s[k]), 'summary.' + k + ' finite');
+    }
+    for (const r of ['food', 'materials', 'energy', 'goods']) {
+      assert.ok(Number.isFinite(s.resources[r]), 'summary.resources.' + r + ' finite');
+      assert.ok(s.resourceShortage[r] >= 0 && s.resourceShortage[r] <= 1, 'summary.resourceShortage.' + r + ' 0..1');
     }
     const row = w.rel[p.id] || {};
     for (const k in row) {

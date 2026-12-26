@@ -232,7 +232,7 @@ function cmdView(args) {
   const abs = saveText(text, outFile);
   console.log('Живой мир для браузера: ' + abs + ' (' + Math.round(fs.statSync(abs).size / 1024) + ' КБ, ' +
     perf.fmtMs(perf.nowMs() - t0) + ', держав ' + engine.world.polities.length + ')');
-  console.log('Открыть: living.html (отдельная страница, без кнопки в меню игры)');
+  console.log('Открыть: living.html (или кнопка «Живой мир» в меню игры)');
 }
 
 function cmdReplay(args) {
@@ -372,7 +372,7 @@ function help() {
     '  chronicle --file=файл [--limit=40] [--type=war_declared] [--archived] [--json]',
     '      показать события Хроники; --archived — сохранённые важные события из архива',
     '  journal --file=файл [--limit=40] [--json]',
-    '      показать журнал команд мира (tax, grant, war, peace, colonize; см. world/commands.js)',
+    '      показать журнал команд мира (tax, grant, war, peace, colonize, build; см. world/commands.js)',
     '  replay --file=базовый_снапшот.json --journal=журнал.json [--to=часы] [--save=файл] [--json]',
     '      воспроизвести мир из снапшота и журнала команд (проверка детерминизма)',
     '  view --file=снапшот.json [--out=js/living-data.js] [--strict]',

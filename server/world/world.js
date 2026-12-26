@@ -196,6 +196,8 @@ function createWorld(opts, geoOverride) {
       pop,
       cap: planetMath.capFor(cradle.hab),
       foodBase: planetMath.foodBaseFor(cradle.typeKey),
+      rich: cradle.richness || 1,
+      buildings: economy.defaultBuildings('capital'),
       foundedDay: 0
     };
     const p = {
@@ -206,6 +208,7 @@ function createWorld(opts, geoOverride) {
       government,
       ruler,
       provinces: [prov],
+      stock: economy.initialStock(pop),
       treasury: Math.round(pop * 0.12 + rng.range(500, 2500)),
       taxRate: Math.round((0.17 + rng.next() * 0.07) * 1000) / 1000,
       militaryShare: Math.round((0.30 + rng.next() * 0.12) * 1000) / 1000,
@@ -376,6 +379,13 @@ function validateWorld(world) {
     }
     if (!p.research || !isNum(p.research.points) || p.research.points < 0) problems.push(tag + 'нет исследований');
     if (!p.summary || !isNum(p.summary.pop) || !isNum(p.summary.balanceYear)) problems.push(tag + 'сводка не посчитана');
+    if (!p.stock || typeof p.stock !== 'object' || Array.isArray(p.stock)) {
+      problems.push(tag + 'нет склада ресурсов');
+    } else {
+      for (const r of ['food', 'materials', 'energy', 'goods']) {
+        if (!isNum(p.stock[r]) || p.stock[r] < 0) problems.push(tag + 'запас ' + r + ' некорректен');
+      }
+    }
     if (!Array.isArray(p.provinces) || !p.provinces.length) { problems.push(tag + 'нет провинций'); continue; }
     let hasCapital = false;
     for (let k = 0; k < p.provinces.length; k++) {
@@ -389,6 +399,14 @@ function validateWorld(world) {
       if (!Number.isInteger(prov.hex) || prov.hex < 0 || prov.hex >= 14400) problems.push(tag + 'гекс провинции вне карты');
       if (!isNum(prov.pop) || prov.pop < 0) problems.push(tag + 'население провинции некорректно');
       if (!(isNum(prov.cap) && prov.cap > 0)) problems.push(tag + 'ёмкость провинции некорректна');
+      if (!(isNum(prov.rich) && prov.rich > 0)) problems.push(tag + 'богатство недр провинции некорректно');
+      if (!prov.buildings || typeof prov.buildings !== 'object' || Array.isArray(prov.buildings)) {
+        problems.push(tag + 'нет зданий провинции');
+      } else {
+        for (const b of ['farm', 'mine', 'plant', 'works']) {
+          if (!isNum(prov.buildings[b]) || prov.buildings[b] < 0) problems.push(tag + 'здание ' + b + ' провинции некорректно');
+        }
+      }
       if (!isNum(prov.planetId)) problems.push(tag + 'нет planetId у провинции');
       else if (provOwner.has(prov.planetId)) problems.push('планета ' + prov.planetId + ' занята двумя провинциями');
       else provOwner.set(prov.planetId, p.id);

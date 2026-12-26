@@ -76,6 +76,14 @@ test('cli: view экспортирует данные для браузерно�
     assert.strictEqual(view.polities.length, 8);
     assert.ok(view.provinces.length >= 8, 'провинции в данных');
     assert.ok(view.meta.region.cols > 0 && view.meta.region.rows > 0, 'регион карты');
+    const vp = view.polities[0];
+    for (const r of ['food', 'materials', 'energy', 'goods']) {
+      assert.ok(vp.stock && Number.isFinite(vp.stock[r]), 'склад ' + r + ' в данных карты');
+      assert.ok(vp.shortage && Number.isFinite(vp.shortage[r]), 'дефицит ' + r + ' в данных карты');
+      assert.ok(vp.flow && Number.isFinite(vp.flow[r]), 'поток ' + r + ' в данных карты');
+    }
+    const vprov = view.provinces[0];
+    assert.ok(vprov.rich > 0 && vprov.buildings && Number.isFinite(vprov.buildings.farm), 'провинция: недра и здания');
     assert.ok(typeof view.counts.frontierFree === 'number');
     assert.ok(Array.isArray(view.chronicle) && view.chronicle.length > 0);
   } finally {

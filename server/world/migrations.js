@@ -38,6 +38,36 @@ const MIGRATIONS = {
     if (!Array.isArray(world.archive.important)) world.archive.important = [];
     if (!Number.isFinite(world.archive.importantTotal)) world.archive.importantTotal = 0;
     return world;
+  },
+  // v4 → v5: у провинций появились богатство недр и здания, у держав — склады ресурсов.
+  4(world) {
+    const polities = Array.isArray(world.polities) ? world.polities : [];
+    for (let i = 0; i < polities.length; i++) {
+      const p = polities[i];
+      const provs = Array.isArray(p.provinces) ? p.provinces : [];
+      let pop = 0;
+      for (let k = 0; k < provs.length; k++) {
+        const prov = provs[k];
+        pop += prov.pop || 0;
+        if (!Number.isFinite(prov.rich) || prov.rich <= 0) prov.rich = 1;
+        if (!prov.buildings || typeof prov.buildings !== 'object') {
+          prov.buildings = prov.kind === 'capital'
+            ? { farm: 1, mine: 1, plant: 1, works: 1 }
+            : { farm: 1, mine: 0, plant: 1, works: 0 };
+        }
+      }
+      if (!p.stock || typeof p.stock !== 'object') {
+        p.stock = {
+          food: Math.round(pop * 0.03), materials: Math.round(pop * 0.006),
+          energy: Math.round(pop * 0.003), goods: Math.round(pop * 0.0018)
+        };
+      }
+      if (p.summary && typeof p.summary === 'object') {
+        if (!p.summary.resources) p.summary.resources = { food: 0, materials: 0, energy: 0, goods: 0 };
+        if (!p.summary.resourceShortage) p.summary.resourceShortage = { food: 0, materials: 0, energy: 0, goods: 0 };
+      }
+    }
+    return world;
   }
 };
 

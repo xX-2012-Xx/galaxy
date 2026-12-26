@@ -25,14 +25,21 @@ function buildView(world, ctx) {
   const provinces = [];
   for (const p of world.polities) {
     const sp = speciesById.get(p.speciesId);
+    const sum = p.summary || {};
+    const sh = sum.resourceShortage || {};
+    const nf = sum.resources || null;
     let pop = 0;
     const hexes = [];
     for (const prov of p.provinces) {
       pop += prov.pop || 0;
       hexes.push(prov.hex);
+      const b = prov.buildings || {};
       provinces.push({
         hex: prov.hex, pid: p.id, name: prov.name, kind: prov.kind,
-        pop: Math.round(prov.pop || 0), capital: prov.kind === 'capital'
+        pop: Math.round(prov.pop || 0), capital: prov.kind === 'capital',
+        rich: Math.round((prov.rich || 1) * 100) / 100,
+        foodBase: Math.round((prov.foodBase || 1) * 100) / 100,
+        buildings: { farm: b.farm || 0, mine: b.mine || 0, plant: b.plant || 0, works: b.works || 0 }
       });
     }
     polities.push({
@@ -54,6 +61,24 @@ function buildView(world, ctx) {
       stability: Math.round((p.stability || 0) * 100),
       legitimacy: Math.round((p.legitimacy || 0) * 100),
       taxRate: Math.round((p.taxRate || 0) * 100),
+      stock: {
+        food: Math.round((p.stock && p.stock.food) || 0),
+        materials: Math.round((p.stock && p.stock.materials) || 0),
+        energy: Math.round((p.stock && p.stock.energy) || 0),
+        goods: Math.round((p.stock && p.stock.goods) || 0)
+      },
+      shortage: {
+        food: Math.round((sh.food || 0) * 100),
+        materials: Math.round((sh.materials || 0) * 100),
+        energy: Math.round((sh.energy || 0) * 100),
+        goods: Math.round((sh.goods || 0) * 100)
+      },
+      flow: nf ? {
+        food: Math.round(nf.food * 10) / 10,
+        materials: Math.round(nf.materials * 10) / 10,
+        energy: Math.round(nf.energy * 10) / 10,
+        goods: Math.round(nf.goods * 10) / 10
+      } : null,
       atWar: warPolities.has(p.id)
     });
   }

@@ -1086,21 +1086,12 @@ function finalize(sim) {
       return a.siteId - b.siteId;
     });
     const provinces = [];
+    let provPop = 0;
     for (let i = 0; i < provs.length; i++) {
       const pr = provs[i];
-      const site = sim.sites[pr.siteId];
-      provinces.push({
-        id: w.nextProvinceId++,
-        name: site.name,
-        planetId: site.planetId,
-        starIdx: site.starIdx,
-        hex: site.hex,
-        kind: pr.kind === 'capital' ? 'capital' : 'colony',
-        pop: Math.max(50, Math.round(pr.pop)),
-        cap: site.cap,
-        foodBase: site.foodBase,
-        foundedDay: Math.round((pr.foundedYear || 0) * DAYS)
-      });
+      const prov = economy.makeProvince(w, sim.sites[pr.siteId], pr);
+      provPop += prov.pop;
+      provinces.push(prov);
     }
 
     const rngR = rngFor(seed, 'ph-ruler', civ.id);
@@ -1128,6 +1119,7 @@ function finalize(sim) {
       government: civ.government,
       ruler,
       provinces,
+      stock: economy.initialStock(provPop),
       treasury: Math.max(0, Math.round(civ.wealth)),
       taxRate: clamp(round3(civ.taxRate), 0.08, 0.42),
       militaryShare: clamp(round3(civ.militaryShare), 0.15, 0.7),

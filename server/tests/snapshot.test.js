@@ -108,6 +108,11 @@ test('snapshot: глубокая проверка вложенных данны�
     [(w) => { w.frontier[0].hex = 20000; }, /фронтир: гекс вне карты/],
     [(w) => { w.wars.push({ id: 1, a: 1, b: 999, scoreA: 0 }); }, /с несуществующей державой/],
     [(w) => { w.polities[0].provinces[0].kind = 'castle'; }, /неизвестный тип провинции/],
+    [(w) => { delete w.polities[0].stock; }, /нет склада ресурсов/],
+    [(w) => { w.polities[0].stock.food = -5; }, /запас food некорректен/],
+    [(w) => { w.polities[0].provinces[0].rich = 0; }, /богатство недр провинции/],
+    [(w) => { delete w.polities[0].provinces[0].buildings; }, /нет зданий провинции/],
+    [(w) => { w.polities[0].provinces[0].buildings.mine = -1; }, /здание mine провинции/],
     [(w) => { w.frontier.push({ planetId: 123, hex: 1, ownerId: 0, name: 'дубль' }); w.frontier.push({ planetId: 123, hex: 2, ownerId: 0, name: 'дубль2' }); }, /дубль планеты/],
     [(w) => { const prov = w.polities[0].provinces[0]; w.ruins.push({ id: 1, name: 'Руина', planetId: prov.planetId, hex: prov.hex }); }, /руина на планете живой провинции/]
   ];
