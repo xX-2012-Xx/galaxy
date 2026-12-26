@@ -221,6 +221,20 @@ function cmdRun(args) {
     (saved ? ' · сохранено: ' + saved : ''));
 }
 
+function cmdView(args) {
+  if (!args.file || args.file === true) throw new Error('Укажите снапшот мира: --file=server/out/prehistory-history-1.json');
+  const engine = loadEngine(args.file, args.strict);
+  const view = require('./world/view.js');
+  const outFile = args.out && args.out !== true ? String(args.out) : 'js/living-data.js';
+  const t0 = perf.nowMs();
+  const text = '/* Данные для living.html: перегенерировать командой node server/cli.js view --file=<снапшот> */\n' +
+    'window.LIVING_WORLD = ' + JSON.stringify(view.buildView(engine.world, engine.ctx)) + ';\n';
+  const abs = saveText(text, outFile);
+  console.log('Живой мир для браузера: ' + abs + ' (' + Math.round(fs.statSync(abs).size / 1024) + ' КБ, ' +
+    perf.fmtMs(perf.nowMs() - t0) + ', держав ' + engine.world.polities.length + ')');
+  console.log('Открыть: living.html (или кнопка «Живой мир» в меню игры)');
+}
+
 function cmdReplay(args) {
   if (!args.file || args.file === true) throw new Error('Укажите исходный снапшот: --file=server/out/base.json');
   if (!args.journal || args.journal === true) throw new Error('Укажите файл журнала команд: --journal=journal.json');
@@ -361,6 +375,8 @@ function help() {
     '      показать журнал команд мира (tax, grant, war, peace, colonize; см. world/commands.js)',
     '  replay --file=базовый_снапшот.json --journal=журнал.json [--to=часы] [--save=файл] [--json]',
     '      воспроизвести мир из снапшота и журнала команд (проверка детерминизма)',
+    '  view --file=снапшот.json [--out=js/living-data.js] [--strict]',
+    '      экспортировать данные для браузерной read-only страницы «Живой мир» (living.html)',
     '  metrics --file=файл',
     '      метрики и сводка по державам в JSON',
     '  bench [--polities=16] [--days=100] [--seeds=3] [--json]',
@@ -382,6 +398,7 @@ function main(argv) {
     else if (cmd === 'chronicle') cmdChronicle(args);
     else if (cmd === 'journal') cmdJournal(args);
     else if (cmd === 'replay') cmdReplay(args);
+    else if (cmd === 'view') cmdView(args);
     else if (cmd === 'metrics') cmdMetrics(args);
     else if (cmd === 'bench') cmdBench(args);
     else if (cmd === 'help' || cmd === '--help' || cmd === '-h') help();

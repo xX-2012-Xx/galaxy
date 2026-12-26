@@ -59,6 +59,31 @@ test('cli: строгий режим отклоняет старый форма�
   }
 });
 
+test('cli: view экспортирует данные для браузерной карты живого мира', () => {
+  const file = path.join(os.tmpdir(), 'galaxy-view-world-' + process.pid + '.json');
+  const outFile = path.join(os.tmpdir(), 'galaxy-view-data-' + process.pid + '.js');
+  try {
+    const r1 = runCli(['new', '--seed=view-1', '--polities=8', '--out=' + file]);
+    assert.strictEqual(r1.status, 0, r1.stderr);
+    const r2 = runCli(['view', '--file=' + file, '--out=' + outFile]);
+    assert.strictEqual(r2.status, 0, r2.stderr);
+    assert.ok(r2.stdout.includes('Живой мир для браузера'), r2.stdout);
+    const text = fs.readFileSync(outFile, 'utf8');
+    assert.ok(text.includes('window.LIVING_WORLD = '), 'JS-файл с данными');
+    const json = text.replace(/^[\s\S]*?window\.LIVING_WORLD = /, '').replace(/;\s*$/, '');
+    const view = JSON.parse(json);
+    assert.strictEqual(view.meta.seed, 'view-1');
+    assert.strictEqual(view.polities.length, 8);
+    assert.ok(view.provinces.length >= 8, 'провинции в данных');
+    assert.ok(view.meta.region.cols > 0 && view.meta.region.rows > 0, 'регион карты');
+    assert.ok(typeof view.counts.frontierFree === 'number');
+    assert.ok(Array.isArray(view.chronicle) && view.chronicle.length > 0);
+  } finally {
+    if (fs.existsSync(file)) fs.unlinkSync(file);
+    if (fs.existsSync(outFile)) fs.unlinkSync(outFile);
+  }
+});
+
 test('cli: помощь и ошибка на несуществующем файле', () => {
   const h = runCli(['help']);
   assert.strictEqual(h.status, 0);

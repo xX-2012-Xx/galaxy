@@ -205,10 +205,11 @@ async function main() {
     await cdp.send('Log.enable');
 
     const indexUrl = pathToFileURL(path.join(ROOT, 'index.html')).href;
+    const livingUrl = pathToFileURL(path.join(ROOT, 'living.html')).href;
     const scenario = async (name, query, waitMs, checks, action) => {
       currentScenario = name;
       const load = cdp.waitEvent('Page.loadEventFired', 20000);
-      await cdp.send('Page.navigate', { url: indexUrl + query });
+      await cdp.send('Page.navigate', { url: /^file:/.test(query) ? query : indexUrl + query });
       await load;
       await sleep(waitMs);
       if (action) {
@@ -310,6 +311,20 @@ async function main() {
       ], [
         ['нажать «Играть» в меню', `(() => { const b = document.getElementById("menuPlay"); if (!b) return false; b.click(); return true; })()`]
       ]);
+    await scenario('страница живого мира (living.html, read-only карта)',
+      livingUrl, 1400, [
+        ['данные и API загружены', '!!(window.LIVING_WORLD && window.__living && window.LIVING_WORLD.polities.length > 0)'],
+        ['карточки держав отрисованы', 'document.querySelectorAll("#lwSide .lw-card").length === window.LIVING_WORLD.polities.length'],
+        ['канвас карты нарисован (не пустой)', '(() => { const c = document.getElementById("lwMap"); if (!c || c.width < 50) return false; const g = c.getContext("2d"); const d = g.getImageData((c.width / 2) | 0, (c.height / 2) | 0, 1, 1).data; return (d[0] + d[1] + d[2] + d[3]) > 0; })()'],
+        ['Хроника и войны отрисованы', 'document.querySelectorAll("#lwSide .lw-ev").length > 0 && document.getElementById("lwSide").innerHTML.indexOf("Войны и договоры") >= 0']
+      ], [
+        ['клик по карточке державы подсвечивает её', `(() => {
+          const card = document.querySelector('#lwSide .lw-card');
+          if (!card) return false;
+          card.click();
+          return true;
+        })()`]
+      ]);
     await scenario('экран племени (клик «Племя · прототип»)',
       '?seed=smoke-1', 900, [
         ['TRIBE_UI создан и состояние есть', '!!(window.TRIBE_UI && window.TRIBE_UI.state())'],
@@ -324,7 +339,8 @@ async function main() {
     await scenario('меню без параметров',
       '', 800, [
         ['меню видно', '!document.getElementById("menu").classList.contains("hidden")'],
-        ['кнопка «Играть» есть', '!!document.getElementById("menuPlay")']
+        ['кнопка «Играть» есть', '!!document.getElementById("menuPlay")'],
+        ['кнопка «Живой мир» есть', '!!document.getElementById("menuLiving")']
       ]);
   } catch (err) {
     problems.push('сбой теста: ' + (err && err.message ? err.message : String(err)));

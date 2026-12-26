@@ -19,6 +19,7 @@ module.exports = [
         window: 'readonly',
         self: 'readonly',
         document: 'readonly',
+        GEN: 'readonly',
         navigator: 'readonly',
         localStorage: 'readonly',
         Image: 'readonly',

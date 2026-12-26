@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Галактика 14400 — Живой мир</title>
+<link rel="icon" type="image/x-icon" href="galaxy-avatar.ico">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #04050a; color: #dbe6f5; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: #56d8ff; }
+  #lwTop { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 10px 16px; border-bottom: 1px solid #1b2740; background: #070b16; }
+  #lwTop .brand { font-weight: 800; letter-spacing: .08em; }
+  #lwTop .brand b { color: #56d8ff; }
+  #lwMeta { color: #8ea3c2; font-size: 13px; flex: 1 1 320px; }
+  #lwTop .btn { color: #dbe6f5; background: #101a30; border: 1px solid #26375a; border-radius: 8px; padding: 6px 12px; text-decoration: none; font-size: 13px; }
+  #lwTop .btn:hover { border-color: #56d8ff; }
+  #lwLayout { display: grid; grid-template-columns: minmax(0, 1fr) 430px; gap: 14px; padding: 14px; height: calc(100% - 55px); }
+  @media (max-width: 980px) { #lwLayout { grid-template-columns: 1fr; height: auto; } #lwSide { max-height: none !important; } }
+  #lwMapWrap { position: relative; background: #070b16; border: 1px solid #1b2740; border-radius: 10px; overflow: hidden; min-height: 420px; }
+  #lwMap { display: block; width: 100%; height: 100%; min-height: 420px; cursor: crosshair; }
+  #lwInfo { position: absolute; left: 10px; bottom: 10px; max-width: 70%; background: #081020e6; border: 1px solid #26375a; border-radius: 8px; padding: 7px 10px; font-size: 12.5px; color: #b9c9e0; pointer-events: none; }
+  #lwLegend { display: flex; flex-wrap: wrap; gap: 10px 16px; padding: 8px 14px; font-size: 12px; color: #8ea3c2; border-top: 1px solid #142038; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+  #lwSide { overflow: auto; padding-right: 4px; max-height: 100%; }
+  #lwSide h2 { margin: 16px 0 8px; font-size: 14px; letter-spacing: .06em; text-transform: uppercase; color: #8ea3c2; }
+  #lwSide h2:first-child { margin-top: 0; }
+  .lw-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .lw-stat { background: #0a1223; border: 1px solid #1b2740; border-radius: 8px; padding: 7px 9px; }
+  .lw-stat b { display: block; font-size: 16px; color: #eaf2ff; }
+  .lw-stat span { font-size: 11.5px; color: #7f95b5; }
+  .lw-card { background: #0a1223; border: 1px solid #1b2740; border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; cursor: pointer; }
+  .lw-card:hover { border-color: #34527f; }
+  .lw-card.sel { border-color: #56d8ff; box-shadow: 0 0 0 1px #56d8ff inset; }
+  .lw-card .t { font-weight: 700; }
+  .lw-card .m { font-size: 12px; color: #8ea3c2; }
+  .lw-card .k { font-size: 12px; color: #b9c9e0; margin-top: 3px; }
+  .lw-tag { display: inline-block; font-size: 10.5px; padding: 1px 5px; border-radius: 4px; background: #1a2a46; color: #b8cceb; margin-left: 5px; }
+  .lw-tag.war { background: #4a1a1a; color: #ff9d9d; }
+  .lw-war { background: #140d0d; border: 1px solid #3b1f1f; border-radius: 8px; padding: 7px 9px; margin-bottom: 6px; font-size: 12.5px; }
+  .lw-ev { padding: 5px 0; border-bottom: 1px solid #101a2e; font-size: 12.5px; }
+  .lw-ev .d { color: #6f86a6; font-size: 11px; }
+  .lw-ev.arch { opacity: .8; }
+  .lw-note { color: #7f95b5; font-size: 12px; }
+</style>
+</head>
+<body>
+<header id="lwTop">
+  <div class="brand">ГАЛАКТИКА <b>14400</b> · ЖИВОЙ МИР</div>
+  <div id="lwMeta">загрузка…</div>
+  <a class="btn" href="index.html">← В игру</a>
+</header>
+<main id="lwLayout">
+  <section id="lwMapWrap">
+    <canvas id="lwMap"></canvas>
+    <div id="lwInfo">Наведите/кликните на гекс — появится информация. Клик по державе справа подсветит её провинции.</div>
+    <div id="lwLegend">
+      <span><span class="dot" style="background:#56d8ff"></span>провинции держав (цвет державы)</span>
+      <span><span class="dot" style="background:#16324a"></span>свободный фронтир</span>
+      <span><span class="dot" style="background:#5a4a3a"></span>руины</span>
+      <span>Данные: <code>js/living-data.js</code> (read-only)</span>
+    </div>
+  </section>
+  <aside id="lwSide"></aside>
+</main>
+<script src="js/data.js"></script>
+<script src="js/gen.js"></script>
+<script src="js/living-data.js"></script>
+<script src="js/living.js"></script>
+</body>
+</html>
