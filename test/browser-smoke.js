@@ -317,6 +317,7 @@ async function main() {
         ['карточки держав отрисованы', 'document.querySelectorAll("#lwSide .lw-card").length === window.LIVING_WORLD.polities.length'],
         ['канвас карты нарисован (не пустой)', '(() => { const c = document.getElementById("lwMap"); if (!c || c.width < 50) return false; const g = c.getContext("2d"); const d = g.getImageData((c.width / 2) | 0, (c.height / 2) | 0, 1, 1).data; return (d[0] + d[1] + d[2] + d[3]) > 0; })()'],
         ['Хроника и войны отрисованы', 'document.querySelectorAll("#lwSide .lw-ev").length > 0 && document.getElementById("lwSide").innerHTML.indexOf("Войны и договоры") >= 0'],
+        ['карточки показывают склад ресурсов', 'document.getElementById("lwSide").innerHTML.indexOf("склад: еда") >= 0'],
         ['столицы есть в данных', 'window.LIVING_WORLD.provinces.some((p) => p.capital)']
       ], [
         ['клик по карточке державы подсвечивает её', `(() => {
