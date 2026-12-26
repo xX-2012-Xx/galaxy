@@ -12,6 +12,13 @@ const tech = require('./tech.js');
 
 function buildView(world, ctx) {
   const speciesById = (ctx && ctx.speciesById) || new Map();
+  // Имена звёзд по starIdx: в одном гексе может быть несколько систем,
+  // а в каждой системе — несколько планет с провинциями.
+  const galaxy = ctx && ctx.geo && ctx.geo.galaxy;
+  function starOf(idx) {
+    if (!galaxy || !Number.isFinite(idx)) return '';
+    try { return galaxy.getStar(idx).name || ''; } catch (err) { return ''; }
+  }
   const day = events.dayOf(world);
   const cal = events.calendar(world);
   const region = world.settings && world.settings.region
@@ -35,7 +42,7 @@ function buildView(world, ctx) {
       hexes.push(prov.hex);
       const b = prov.buildings || {};
       provinces.push({
-        hex: prov.hex, pid: p.id, name: prov.name, kind: prov.kind,
+        hex: prov.hex, pid: p.id, name: prov.name, kind: prov.kind, star: starOf(prov.starIdx),
         pop: Math.round(prov.pop || 0), capital: prov.kind === 'capital',
         rich: Math.round((prov.rich || 1) * 100) / 100,
         foodBase: Math.round((prov.foodBase || 1) * 100) / 100,
@@ -86,11 +93,18 @@ function buildView(world, ctx) {
 
   const ruins = [];
   for (const r of world.ruins) {
-    if (Number.isFinite(r.hex)) ruins.push({ hex: r.hex, name: r.name || '', polity: r.polity || '', people: r.people || '', era: r.era || 0 });
+    if (Number.isFinite(r.hex)) {
+      ruins.push({
+        hex: r.hex, name: r.name || '', polity: r.polity || '', people: r.people || '',
+        era: r.era || 0, star: starOf(r.starIdx)
+      });
+    }
   }
   const frontier = [];
   for (const f of world.frontier) {
-    if (!f.ownerId && Number.isFinite(f.hex)) frontier.push({ hex: f.hex, name: f.name || '', hab: Math.round((f.hab || 0) * 100) });
+    if (!f.ownerId && Number.isFinite(f.hex)) {
+      frontier.push({ hex: f.hex, name: f.name || '', hab: Math.round((f.hab || 0) * 100), star: starOf(f.starIdx) });
+    }
   }
 
   const wars = world.wars.map((w) => {

@@ -102,7 +102,7 @@
     position: absolute;
     left: 10px;
     bottom: 10px;
-    max-width: min(58%, 560px);
+    max-width: min(66%, 640px);
     padding: 7px 10px;
     background: rgba(9, 14, 26, 0.9);
     border: 1px solid var(--line);
@@ -117,6 +117,13 @@
   #lwInfo .lw-i-name { color: #eef6ff; font-weight: 600; }
   #lwInfo .lw-i-muted { color: var(--muted); }
   #lwInfo .lw-i-warn { color: var(--warn); }
+  #lwInfo .lw-i-head { color: #9fc7ff; font-weight: 600; margin-bottom: 2px; }
+  #lwInfo .lw-i-row { margin-top: 3px; }
+  #lwInfo .lw-i-row.hi { background: rgba(86, 216, 255, 0.16); border-radius: 4px; padding: 1px 4px; margin-left: -4px; }
+  #lwInfo .lw-i-star { color: #8fc8ff; font-size: 11px; margin-top: 3px; letter-spacing: .02em; }
+  #lwInfo .lw-i-ruin { color: #d8b48a; }
+  #lwInfo .lw-i-free { color: #9fd6f2; }
+  #lwInfo .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
   #lwLegend {
     position: absolute;
     right: 10px;
@@ -388,6 +395,8 @@
       <div id="lwInfo">Наведите на гекс — появится информация. Колесо — масштаб, клик — выбрать державу; при приближении карту можно тащить мышью.</div>
       <div id="lwLegend">
         <span><i class="dot" style="background:#56d8ff"></i>провинции держав</span>
+        <span><i class="dot" style="background:linear-gradient(135deg,#56d8ff 50%,#ffb86b 50%)"></i>несколько держав в гексе — доли цветов</span>
+        <span><i class="dot" style="background:#0a1223;border:1px solid #96c8ff;border-radius:50%"></i>число — планет-провинций в гексе</span>
         <span><i class="dot" style="background:#ffffff"></i>столицы</span>
         <span><i class="dot" style="background:#16324a"></i>свободный фронтир</span>
         <span><i class="dot" style="background:#5a4a3a"></i>руины</span>

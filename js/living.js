@@ -30,12 +30,21 @@
 
   const region = V.meta.region;
   const gridCols = V.meta.gridCols;
-  const provByHex = new Map();
-  for (const p of V.provinces) provByHex.set(p.hex, p);
-  const ruinByHex = new Map();
-  for (const r of V.ruins) ruinByHex.set(r.hex, r);
-  const frontierByHex = new Map();
-  for (const f of V.frontier) frontierByHex.set(f.hex, f);
+  // В гексе может быть несколько звёздных систем, а в каждой — несколько планет
+  // с провинциями, руинами или свободными мирами: храним списки по гексу.
+  function groupByHex(list) {
+    const map = new Map();
+    for (const item of list || []) {
+      if (!Number.isFinite(item.hex)) continue;
+      let arr = map.get(item.hex);
+      if (!arr) { arr = []; map.set(item.hex, arr); }
+      arr.push(item);
+    }
+    return map;
+  }
+  const provByHex = groupByHex(V.provinces);
+  const ruinByHex = groupByHex(V.ruins);
+  const frontierByHex = groupByHex(V.frontier);
   const polityById = new Map();
   const polityByName = new Map();
   for (const p of V.polities) {
@@ -71,8 +80,8 @@
     bounds = { minX, maxX, minY, maxY };
     capitals = [];
     for (const cell of cells) {
-      const prov = provByHex.get(cell.hex);
-      if (prov && prov.capital) capitals.push({ cell, pid: prov.pid });
+      const caps = (provByHex.get(cell.hex) || []).filter((p) => p.capital);
+      for (let i = 0; i < caps.length; i++) capitals.push({ cell, pid: caps[i].pid, idx: i, count: caps.length });
     }
   }
 
@@ -123,8 +132,10 @@
     draw();
   }
 
-  /** Приблизить карту к гексу-провинции и подсветить его. */
-  function focusHex(hex) {
+  let focusProv = null;
+
+  /** Приблизить карту к гексу и подсветить его; provName — конкретная провинция в гексе. */
+  function focusHex(hex, provName) {
     buildCells();
     const cell = cells.find((c) => c.hex === hex);
     const b = draw.base;
@@ -134,23 +145,18 @@
     cam.fy = cell.y * b.bs + b.by;
     clampFocus();
     hoverHex = hex;
+    focusProv = provName ? { hex: hex, name: String(provName) } : null;
     draw();
     infoEl.innerHTML = describeHex(hex);
   }
 
-  const HINT = 'Наведите на гекс — появится информация. Колесо — масштаб, клик — выбрать державу; при приближении карту можно тащить мышью.';
+  const HINT = 'Наведите на гекс — появится информация. Колесо — масштаб, клик — выбрать державу; в гексе может быть несколько планет и систем.';
 
-  function cellColor(cell) {
-    const prov = provByHex.get(cell.hex);
-    if (prov) {
-      const pol = polityById.get(prov.pid);
-      if (!pol) return '#2a3550';
-      if (selectedId && selectedId !== pol.id) return 'rgba(120,135,160,0.22)';
-      return pol.color || '#56d8ff';
-    }
-    if (ruinByHex.has(cell.hex)) return '#6b5540';
-    if (frontierByHex.has(cell.hex)) return '#16324a';
-    return 'rgba(10,16,32,0.32)';
+  function ownerColor(pid) {
+    const pol = polityById.get(pid);
+    if (!pol) return '#2a3550';
+    if (selectedId && selectedId !== pol.id) return 'rgba(120,135,160,0.22)';
+    return pol.color || '#56d8ff';
   }
 
   function draw() {
@@ -182,6 +188,7 @@
     const offY = (by - cam.fy) * cam.zoom + H / 2;
 
     for (const cell of cells) {
+      const provs = provByHex.get(cell.hex) || [];
       g.beginPath();
       for (let i = 0; i < 6; i++) {
         const x = offX + cell.pts[i][0] * scale;
@@ -189,26 +196,92 @@
         if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
       }
       g.closePath();
-      const prov = provByHex.get(cell.hex);
-      g.fillStyle = cellColor(cell);
-      g.fill();
+      if (provs.length) {
+        const owners = [];
+        for (const pr of provs) {
+          let o = null;
+          for (const x of owners) if (x.pid === pr.pid) { o = x; break; }
+          if (!o) { o = { pid: pr.pid, n: 0 }; owners.push(o); }
+          o.n++;
+        }
+        if (owners.length === 1) {
+          g.fillStyle = ownerColor(owners[0].pid);
+          g.fill();
+        } else {
+          // Несколько держав в одном гексе — сектор делится на доли цветами держав.
+          const cx = offX + cell.x * scale, cy = offY + cell.y * scale;
+          g.save();
+          g.clip();
+          g.fillStyle = 'rgba(8,12,24,0.9)';
+          g.fillRect(cx - scale * 1.2, cy - scale * 1.2, scale * 2.4, scale * 2.4);
+          let a0 = -Math.PI / 2;
+          for (const o of owners) {
+            const a1 = a0 + Math.PI * 2 * (o.n / provs.length);
+            g.beginPath();
+            g.moveTo(cx, cy);
+            g.arc(cx, cy, scale * 1.05, a0, a1);
+            g.closePath();
+            g.fillStyle = ownerColor(o.pid);
+            g.fill();
+            a0 = a1;
+          }
+          g.restore();
+        }
+      } else if (ruinByHex.has(cell.hex)) {
+        g.fillStyle = '#6b5540';
+        g.fill();
+      } else if (frontierByHex.has(cell.hex)) {
+        g.fillStyle = '#16324a';
+        g.fill();
+      } else {
+        g.fillStyle = 'rgba(10,16,32,0.32)';
+        g.fill();
+      }
+      const selHere = provs.length && selectedId && provs.some((p) => p.pid === selectedId);
       if (cell.hex === hoverHex) {
         g.strokeStyle = '#ffffff';
         g.lineWidth = 1.5;
         g.stroke();
-      } else if (prov && selectedId === prov.pid) {
+      } else if (selHere) {
         g.strokeStyle = 'rgba(255,255,255,0.55)';
         g.lineWidth = 1;
         g.stroke();
-      } else if (prov || ruinByHex.has(cell.hex)) {
+      } else if (provs.length || ruinByHex.has(cell.hex)) {
         g.strokeStyle = 'rgba(4,5,10,0.55)';
         g.lineWidth = 0.8;
         g.stroke();
       }
     }
+    // Бейдж «сколько планет-провинций в гексе» для гексов с несколькими провинциями.
+    for (const cell of cells) {
+      const provs = provByHex.get(cell.hex);
+      if (!provs || provs.length < 2) continue;
+      const sx = offX + cell.x * scale, sy = offY + cell.y * scale;
+      if (sx < -10 || sy < -10 || sx > W + 10 || sy > H + 10) continue;
+      const br = Math.max(5, Math.min(8, scale * 0.42));
+      const bx = sx + scale * 0.5, by = sy - scale * 0.46;
+      g.beginPath();
+      g.arc(bx, by, br, 0, Math.PI * 2);
+      g.fillStyle = 'rgba(6,10,20,0.92)';
+      g.fill();
+      g.lineWidth = 1;
+      g.strokeStyle = 'rgba(150,200,255,0.7)';
+      g.stroke();
+      g.fillStyle = '#eaf3ff';
+      g.font = '700 ' + Math.round(br * 1.3) + 'px "Segoe UI", Roboto, Tahoma, sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(String(provs.length), bx, by + 0.5);
+    }
     for (const cap of capitals) {
-      const sx = offX + cap.cell.x * scale;
-      const sy = offY + cap.cell.y * scale;
+      let sx = offX + cap.cell.x * scale;
+      let sy = offY + cap.cell.y * scale;
+      if (cap.count > 1) {
+        const ang = -Math.PI / 2 + (Math.PI * 2 * cap.idx) / cap.count;
+        const rr = Math.max(2.5, scale * 0.28);
+        sx += Math.cos(ang) * rr;
+        sy += Math.sin(ang) * rr;
+      }
       if (sx < -8 || sy < -8 || sx > W + 8 || sy > H + 8) continue;
       g.beginPath();
       g.arc(sx, sy, Math.max(1.6, Math.min(4.5, scale * 0.24)), 0, Math.PI * 2);
@@ -224,18 +297,22 @@
       g.font = '600 ' + Math.max(9, Math.min(11, Math.round(scale * 0.38))) + 'px "Segoe UI", Roboto, Tahoma, sans-serif';
       g.lineWidth = 3;
       g.strokeStyle = 'rgba(4,6,12,0.85)';
-      const maxLabelW = Math.max(26, scale * 1.6);
+      const maxLabelW = Math.max(26, scale * 2.0);
       for (const cell of cells) {
-        const prov = provByHex.get(cell.hex);
-        if (!prov) continue;
+        const provs = provByHex.get(cell.hex);
+        if (!provs || !provs.length) continue;
         const sx = offX + cell.x * scale;
         const sy = offY + cell.y * scale;
         if (sx < -40 || sy < -40 || sx > W + 40 || sy > H + 40) continue;
-        const dim = selectedId && selectedId !== prov.pid;
-        const ly = sy + scale * 0.52;
-        g.strokeText(prov.name, sx, ly, maxLabelW);
-        g.fillStyle = dim ? 'rgba(210,222,240,0.55)' : '#eef6ff';
-        g.fillText(prov.name, sx, ly, maxLabelW);
+        const shown = provs.length > 3 ? provs.slice(0, 3) : provs;
+        for (let j = 0; j < shown.length; j++) {
+          const prov = shown[j];
+          const dim = selectedId && selectedId !== prov.pid;
+          const ly = sy + scale * (provs.length === 1 ? 0.52 : 0.24 + j * 0.26);
+          g.strokeText(prov.name, sx, ly, maxLabelW);
+          g.fillStyle = dim ? 'rgba(210,222,240,0.55)' : '#eef6ff';
+          g.fillText(prov.name, sx, ly, maxLabelW);
+        }
       }
     }
     draw.offX = offX;
@@ -246,32 +323,67 @@
     draw.H = H;
   }
 
+  function provinceRow(prov, compact) {
+    const pol = polityById.get(prov.pid);
+    const b = prov.buildings || {};
+    const hi = focusProv && focusProv.hex === prov.hex && focusProv.name === prov.name;
+    const head = '<i class="dot" style="background:' + esc(pol ? pol.color : '#556') + '"></i>' +
+      '<span class="lw-i-name">' + esc(prov.name) + '</span>' +
+      (prov.capital ? ' · <span class="lw-i-warn">столица</span>' : '') + ' · ' + esc(pol ? pol.name : '?');
+    if (compact) {
+      return '<div class="lw-i-row' + (hi ? ' hi' : '') + '">' + head + ' · ' + fmt(prov.pop) +
+        ' · недра ' + (prov.rich == null ? 1 : prov.rich) +
+        ' · здания ' + (b.farm || 0) + '/' + (b.mine || 0) + '/' + (b.plant || 0) + '/' + (b.works || 0) + '</div>';
+    }
+    return '<div class="lw-i-row' + (hi ? ' hi' : '') + '">' + head + '</div>' +
+      '<div class="lw-i-muted" style="margin-left:13px">население ' + fmt(prov.pop) + ' · недра ' + (prov.rich == null ? 1 : prov.rich) +
+      ' · фермы ' + (b.farm || 0) + ' · шахты ' + (b.mine || 0) + ' · энергия ' + (b.plant || 0) +
+      ' · мастерские ' + (b.works || 0) + (prov.star ? ' · система ' + esc(prov.star) : '') + '</div>';
+  }
+
   function describeHex(hex) {
     const col = hex % gridCols, row = Math.floor(hex / gridCols);
-    const prov = provByHex.get(hex);
-    if (prov) {
-      const pol = polityById.get(prov.pid);
-      const b = prov.buildings || {};
-      return '<span class="lw-i-name">' + esc(prov.name) + '</span>' + (prov.capital ? ' · <span class="lw-i-warn">столица</span>' : '') +
-        ' · ' + esc(pol ? pol.name : '?') +
-        '<br><span class="lw-i-muted">Гекс ' + col + ':' + row + ' · население ' + fmt(prov.pop) +
-        ' · недра ' + (prov.rich == null ? 1 : prov.rich) + ' · фермы ' + (b.farm || 0) + ' · шахты ' + (b.mine || 0) +
-        ' · энергия ' + (b.plant || 0) + ' · мастерские ' + (b.works || 0) + '</span>';
+    const provs = provByHex.get(hex) || [];
+    const ruins = ruinByHex.get(hex) || [];
+    const frs = frontierByHex.get(hex) || [];
+    if (!provs.length && !ruins.length && !frs.length) return 'Гекс ' + col + ':' + row + ' · пусто';
+    const h = [];
+    let head = 'Гекс ' + col + ':' + row;
+    if (provs.length > 1) {
+      const owners = new Set(provs.map((p) => p.pid));
+      const systems = new Set(provs.map((p) => p.star || '?'));
+      head += ' · планет ' + provs.length + ' · держав ' + owners.size + ' · систем ' + systems.size;
     }
-    const ruin = ruinByHex.get(hex);
-    if (ruin) {
-      return '<span class="lw-i-name">Руины «' + esc(ruin.name) + '»</span>' +
-        '<br><span class="lw-i-muted">Гекс ' + col + ':' + row +
-        (ruin.people ? ' · народ: ' + esc(ruin.people) : '') +
-        (ruin.era ? ' · эпоха ' + ruin.era : '') +
-        (ruin.polity ? ' · бывшая держава: ' + esc(ruin.polity) : '') + '</span>';
+    h.push('<div class="lw-i-head">' + head + '</div>');
+    if (provs.length === 1) {
+      h.push(provinceRow(provs[0], false));
+    } else if (provs.length > 1) {
+      // Группируем провинции по звёздным системам: в одном гексе их может быть несколько.
+      const groups = new Map();
+      for (const prov of provs) {
+        const key = prov.star || 'система не указана';
+        let arr = groups.get(key);
+        if (!arr) { arr = []; groups.set(key, arr); }
+        arr.push(prov);
+      }
+      for (const [star, list] of groups) {
+        h.push('<div class="lw-i-star">★ ' + esc(star) + '</div>');
+        for (const prov of list) h.push(provinceRow(prov, true));
+      }
     }
-    const fr = frontierByHex.get(hex);
-    if (fr) {
-      return '<span class="lw-i-name">Свободный мир ' + esc(fr.name) + '</span>' +
-        '<br><span class="lw-i-muted">Гекс ' + col + ':' + row + ' · пригодность ' + (fr.hab || 0) + '%</span>';
+    for (const ruin of ruins) {
+      h.push('<div class="lw-i-row lw-i-ruin"><span class="lw-i-name">Руины «' + esc(ruin.name) + '»</span>' +
+        '<br><span class="lw-i-muted">' + (ruin.people ? 'народ: ' + esc(ruin.people) : '') +
+        (ruin.era ? ' · эпоха ' + ruin.era : '') + (ruin.polity ? ' · бывшая держава: ' + esc(ruin.polity) : '') +
+        (ruin.star ? ' · система ' + esc(ruin.star) : '') + '</span></div>');
     }
-    return 'Гекс ' + col + ':' + row + ' · пусто';
+    if (frs.length) {
+      const list = frs.map((f) => '<b>' + esc(f.name) + '</b> (пригодность ' + (f.hab || 0) + '%' +
+        (f.star ? ', система ' + esc(f.star) : '') + ')');
+      h.push('<div class="lw-i-row lw-i-free"><span class="lw-i-name">' +
+        (frs.length === 1 ? 'Свободный мир: ' + list[0] : 'Свободные миры (' + frs.length + '): ' + list.join('; ')) + '</span></div>');
+    }
+    return h.join('');
   }
 
   function hexAt(ev) {
@@ -341,8 +453,19 @@
     const hex = hexAt(ev);
     if (hex < 0) return;
     setHover(hex);
-    const prov = provByHex.get(hex);
-    if (prov) selectAndOpen(prov.pid);
+    const provs = provByHex.get(hex) || [];
+    if (!provs.length) return;
+    // Клик выбирает державу провинции; если держав в гексе несколько — следующую по кругу.
+    const owners = [];
+    for (const pr of provs) if (owners.indexOf(pr.pid) < 0) owners.push(pr.pid);
+    let pick = owners[0];
+    if (selectedId != null) {
+      const at = owners.indexOf(selectedId);
+      if (at >= 0) pick = owners[(at + 1) % owners.length];
+    }
+    focusProv = null;
+    selectAndOpen(pick);
+    infoEl.innerHTML = describeHex(hex);
   });
   canvas.addEventListener('wheel', (ev) => {
     if (!draw.base) return;
@@ -600,7 +723,7 @@
       .sort((a, b) => ((b.capital ? 1 : 0) - (a.capital ? 1 : 0)) || ((b.pop || 0) - (a.pop || 0)));
     h.push('<h3>Провинции (' + p.provinces + ')</h3>');
     for (const prov of provs) {
-      h.push('<div class="lw-prov" data-prov-hex="' + prov.hex + '" title="Показать на карте">' +
+      h.push('<div class="lw-prov" data-prov-hex="' + prov.hex + '" data-prov-name="' + esc(prov.name) + '" title="Показать на карте">' +
         '<span class="lw-prov-name">' + esc(prov.name) + (prov.capital ? ' <span class="tag own">столица</span>' : '') + '</span>' +
         '<span class="lw-prov-pop">' + fmt(prov.pop) + '</span>' +
         '<span class="lw-prov-act">на карте ↗</span></div>');
@@ -709,7 +832,7 @@
     }
     const prov = t.closest('[data-prov-hex]');
     if (prov) {
-      focusHex(Number(prov.dataset.provHex));
+      focusHex(Number(prov.dataset.provHex), prov.dataset.provName || '');
       return;
     }
     const card = t.closest('.lw-card, .lw-mini');
@@ -797,7 +920,12 @@
     get selectedId() { return selectedId; },
     get camera() { return { zoom: cam.zoom, fx: cam.fx, fy: cam.fy }; },
     get hoverHex() { return hoverHex; },
+    get focusProv() { return focusProv; },
     get tab() { return ui.tab; },
+    /** Провинции гекса (в гексе их может быть несколько — по планетам и системам). */
+    hexProvinces(hex) {
+      return (provByHex.get(Number(hex)) || []).map((p) => ({ id: p.pid, name: p.name, star: p.star || '', capital: !!p.capital }));
+    },
     redraw: draw
   };
 })();

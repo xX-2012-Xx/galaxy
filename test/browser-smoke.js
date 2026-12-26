@@ -318,7 +318,14 @@ async function main() {
         ['канвас карты нарисован (не пустой)', '(() => { const c = document.getElementById("lwMap"); if (!c || c.width < 50) return false; const g = c.getContext("2d"); const d = g.getImageData((c.width / 2) | 0, (c.height / 2) | 0, 1, 1).data; return (d[0] + d[1] + d[2] + d[3]) > 0; })()'],
         ['Хроника и войны отрисованы', 'document.querySelectorAll("#lwSide .lw-ev").length > 0 && document.getElementById("lwSide").innerHTML.indexOf("Войны и договоры") >= 0'],
         ['карточки показывают склад ресурсов', 'document.getElementById("lwSide").innerHTML.indexOf("склад: еда") >= 0'],
-        ['столицы есть в данных', 'window.LIVING_WORLD.provinces.some((p) => p.capital)']
+        ['столицы есть в данных', 'window.LIVING_WORLD.provinces.some((p) => p.capital)'],
+        ['в одном гексе бывает несколько планет-провинций и систем', `(() => {
+          const byHex = new Map();
+          for (const p of window.LIVING_WORLD.provinces) { if (!byHex.has(p.hex)) byHex.set(p.hex, []); byHex.get(p.hex).push(p); }
+          const multi = [...byHex.values()].filter((a) => a.length > 1);
+          return multi.length > 0 && multi.some((a) => new Set(a.map((p) => p.star)).size > 1) &&
+            window.LIVING_WORLD.provinces.every((p) => typeof p.star === 'string' && p.star.length > 0);
+        })()`]
       ], [
         ['клик по карточке державы подсвечивает её', `(() => {
           const card = document.querySelector('#lwSide .lw-card');
@@ -379,6 +386,36 @@ async function main() {
           if (!prov) return false;
           window.__living.focusHex(prov.hex);
           const ok = window.__living.camera.zoom > 1 && window.__living.hoverHex === prov.hex;
+          window.__living.resetView();
+          return ok;
+        })()`],
+        ['подсказка гекса показывает все провинции и группирует по системам', `(() => {
+          const byHex = new Map();
+          for (const p of window.LIVING_WORLD.provinces) { if (!byHex.has(p.hex)) byHex.set(p.hex, []); byHex.get(p.hex).push(p); }
+          const entry = [...byHex.entries()].find(([, a]) => a.length > 1);
+          if (!entry) return false;
+          const hex = entry[0], list = entry[1];
+          window.__living.focusHex(hex);
+          const info = document.getElementById('lwInfo').innerHTML;
+          const provs = window.__living.hexProvinces(hex);
+          const ok = provs.length === list.length && list.every((p) => info.indexOf(p.name) >= 0) &&
+            info.indexOf('★') >= 0 && info.indexOf('планет ' + list.length) >= 0;
+          window.__living.resetView();
+          return ok;
+        })()`],
+        ['переход из карточки державы к провинции подсвечивает её в гексе', `(() => {
+          const tabPol = document.querySelector('.lw-tab[data-tab="polities"]');
+          if (!tabPol) return false;
+          tabPol.click();
+          const card = document.querySelector('#lwPolList .lw-card') || document.querySelector('#lwSide .lw-card');
+          if (!card) return false;
+          card.click();
+          const row = document.querySelector('#lwPolDetail [data-prov-hex]');
+          if (!row) return false;
+          row.click();
+          const fp = window.__living.focusProv;
+          const ok = !!fp && fp.name === row.dataset.provName && window.__living.camera.zoom > 1 &&
+            document.getElementById('lwInfo').innerHTML.indexOf('lw-i-row hi') >= 0;
           window.__living.resetView();
           return ok;
         })()`],

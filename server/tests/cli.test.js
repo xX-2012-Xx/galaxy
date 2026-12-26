@@ -83,6 +83,7 @@ test('cli: view экспортирует данные для браузерно�
       assert.ok(vp.flow && Number.isFinite(vp.flow[r]), 'поток ' + r + ' в данных карты');
     }
     const vprov = view.provinces[0];
+    assert.ok(typeof vprov.star === 'string' && vprov.star.length > 0, 'провинция: имя звёздной системы');
     assert.ok(vprov.rich > 0 && vprov.buildings && Number.isFinite(vprov.buildings.farm), 'провинция: недра и здания');
     assert.ok(typeof view.counts.frontierFree === 'number');
     assert.ok(Array.isArray(view.chronicle) && view.chronicle.length > 0);

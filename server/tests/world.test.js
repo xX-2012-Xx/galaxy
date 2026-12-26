@@ -66,6 +66,42 @@ test('tech: дерево 84 узла, многословная маска (3 с�
   assert.ok(tech.NODES.every((n) => n.era >= 0 && n.era <= 5 && n.cost > 0 && n.name && n.branch));
 });
 
+test('view: несколько провинций в одном гексе и имя системы; без географии — пустая строка', () => {
+  const view = require('../world/view.js');
+  const e = Engine.create({ seed: 'view-unit-1', polities: 4 });
+  const w = e.world;
+  const p0 = w.polities[0], p1 = w.polities[1];
+  const other = p1.provinces[0];
+  // В одном гексе может быть несколько планет-провинций (та же или другая звезда).
+  p0.provinces.push(Object.assign({}, other, {
+    id: w.nextProvinceId++, name: other.name + ' (тест)', planetId: other.planetId + 900000, pop: 1000
+  }));
+  // Войны, руины, волны и легенды тоже попадают в модель карты.
+  w.wars.push({ id: 1, a: p0.id, b: p1.id, scoreA: 12, startDay: 0, battles: 3, reason: 'спор' });
+  w.ruins.push({ hex: 10, name: 'Старые руины', polity: 'Древние', people: 'Народ', era: 3, planetId: 77, starIdx: 0 });
+  w.history = { waves: [{ index: 1, year: 150, type: 'смута', duration: 25, lostColonies: 2, splinters: 1, collapses: 1 }] };
+  w.legends = [{ year: 150, title: 'Легенда о смуте' }];
+  const v = view.buildView(w, e.ctx);
+  const sameHex = v.provinces.filter((x) => x.hex === other.hex);
+  assert.strictEqual(sameHex.length, 2, 'обе провинции одного гекса попали в модель');
+  assert.ok(sameHex.every((x) => x.star === sameHex[0].star && x.star.length > 0), 'имя системы заполнено');
+  if (v.frontier.length) assert.ok(typeof v.frontier[0].star === 'string', 'у свободного мира есть поле системы');
+  assert.strictEqual(v.wars.length, 1, 'война в модели карты');
+  assert.strictEqual(v.wars[0].a, p0.name);
+  assert.strictEqual(v.ruins.length, 1, 'руины в модели карты');
+  assert.strictEqual(v.waves.length, 1, 'волны истории в модели карты');
+  assert.strictEqual(v.legends.length, 1, 'легенды в модели карты');
+  // Нет географии — имена систем пустые, модель всё равно строится.
+  const noGeo = view.buildView(w, { speciesById: e.ctx.speciesById, byId: e.ctx.byId });
+  assert.strictEqual(noGeo.provinces[0].star, '');
+  // Сломанный/отсутствующий starIdx не роняет view.
+  delete p0.provinces[0].starIdx;
+  assert.strictEqual(view.buildView(w, e.ctx).provinces[0].star, '');
+  const broken = { galaxy: { getStar() { throw new Error('нет звезды'); } } };
+  const b = view.buildView(w, { speciesById: e.ctx.speciesById, byId: e.ctx.byId, geo: broken });
+  assert.strictEqual(b.provinces.find((x) => x.hex === other.hex && x.pid === p0.id).star, '');
+});
+
 test('world: некорректные числовые опции не ломают мир (NaN → значения по умолчанию)', () => {
   const e = Engine.create({ seed: 'test-world-nan', polities: NaN, frontier: NaN, startingTier: NaN, startingPop: NaN });
   assert.strictEqual(e.world.polities.length, 16);
