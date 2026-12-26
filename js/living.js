@@ -40,6 +40,7 @@
   // --- Ячейки региона (позиции в единичных координатах GEN) ---
   let cells = null;
   let bounds = null;
+  let capitals = null;
   function buildCells() {
     if (cells) return;
     cells = [];
@@ -62,10 +63,52 @@
       }
     }
     bounds = { minX, maxX, minY, maxY };
+    capitals = [];
+    for (const cell of cells) {
+      const prov = provByHex.get(cell.hex);
+      if (prov && prov.capital) capitals.push({ cell, pid: prov.pid });
+    }
   }
 
   let selectedId = null;
   let hoverHex = -1;
+
+  // --- Камера карты: масштаб (колесо/кнопки) и сдвиг (перетаскивание) ---
+  const MIN_ZOOM = 1;
+  const MAX_ZOOM = 16;
+  const cam = { zoom: 1, fx: null, fy: null };
+
+  function clampFocus() {
+    const b = draw.base;
+    if (!b) return;
+    if (cam.zoom <= MIN_ZOOM) { cam.zoom = 1; cam.fx = b.W / 2; cam.fy = b.H / 2; return; }
+    cam.fx = Math.max(b.lx, Math.min(b.rx, cam.fx));
+    cam.fy = Math.max(b.ty, Math.min(b.ry, cam.fy));
+  }
+
+  /** Приблизить/отдалить карту в точке (sx, sy) в координатах канваса. */
+  function zoomAt(sx, sy, factor) {
+    const b = draw.base;
+    if (!b) return;
+    const nz = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, cam.zoom * factor));
+    if (nz === cam.zoom) return;
+    const fx = cam.fx == null ? b.W / 2 : cam.fx;
+    const fy = cam.fy == null ? b.H / 2 : cam.fy;
+    cam.fx = fx + (sx - b.W / 2) / cam.zoom - (sx - b.W / 2) / nz;
+    cam.fy = fy + (sy - b.H / 2) / cam.zoom - (sy - b.H / 2) / nz;
+    cam.zoom = nz;
+    clampFocus();
+    draw();
+  }
+
+  function resetView() {
+    cam.zoom = 1;
+    cam.fx = null;
+    cam.fy = null;
+    draw();
+  }
+
+  const HINT = 'Наведите/кликните на гекс — появится информация. Колесо — масштаб, клик — выбрать державу; при приближении карту можно тащить мышью.';
 
   function cellColor(cell) {
     const prov = provByHex.get(cell.hex);
@@ -94,10 +137,19 @@
     const pad = 12;
     const bw = Math.max(0.001, bounds.maxX - bounds.minX);
     const bh = Math.max(0.001, bounds.maxY - bounds.minY);
-    const scale = Math.min((W - pad * 2) / bw, (H - pad * 2) / bh);
-    const offX = (W - bw * scale) / 2 - bounds.minX * scale;
-    const offY = (H - bh * scale) / 2 - bounds.minY * scale;
-    const cellPx = scale; // радиус гекса в пикселях
+    const bs = Math.min((W - pad * 2) / bw, (H - pad * 2) / bh);
+    const bx = (W - bw * bs) / 2 - bounds.minX * bs;
+    const by = (H - bh * bs) / 2 - bounds.minY * bs;
+    draw.base = {
+      W: W, H: H, bs: bs,
+      lx: bx + bounds.minX * bs, rx: bx + bounds.maxX * bs,
+      ty: by + bounds.minY * bs, ry: by + bounds.maxY * bs
+    };
+    if (cam.fx == null || cam.fy == null) { cam.fx = W / 2; cam.fy = H / 2; }
+    clampFocus();
+    const scale = bs * cam.zoom;
+    const offX = (bx - cam.fx) * cam.zoom + W / 2;
+    const offY = (by - cam.fy) * cam.zoom + H / 2;
 
     for (const cell of cells) {
       g.beginPath();
@@ -107,22 +159,39 @@
         if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
       }
       g.closePath();
+      const prov = provByHex.get(cell.hex);
       g.fillStyle = cellColor(cell);
       g.fill();
       if (cell.hex === hoverHex) {
         g.strokeStyle = '#ffffff';
         g.lineWidth = 1.5;
         g.stroke();
-      } else if (provByHex.has(cell.hex) || ruinByHex.has(cell.hex)) {
+      } else if (prov && selectedId === prov.pid) {
+        g.strokeStyle = 'rgba(255,255,255,0.55)';
+        g.lineWidth = 1;
+        g.stroke();
+      } else if (prov || ruinByHex.has(cell.hex)) {
         g.strokeStyle = 'rgba(4,5,10,0.55)';
         g.lineWidth = 0.8;
         g.stroke();
       }
     }
+    for (const cap of capitals) {
+      const sx = offX + cap.cell.x * scale;
+      const sy = offY + cap.cell.y * scale;
+      if (sx < -8 || sy < -8 || sx > W + 8 || sy > H + 8) continue;
+      g.beginPath();
+      g.arc(sx, sy, Math.max(1.6, Math.min(4.5, scale * 0.24)), 0, Math.PI * 2);
+      g.fillStyle = selectedId && selectedId !== cap.pid ? 'rgba(225,235,250,0.35)' : '#ffffff';
+      g.fill();
+      g.lineWidth = 1;
+      g.strokeStyle = 'rgba(4,5,10,0.85)';
+      g.stroke();
+    }
     draw.offX = offX;
     draw.offY = offY;
     draw.scale = scale;
-    draw.cellPx = cellPx;
+    draw.cellPx = scale;
     draw.W = W;
     draw.H = H;
   }
@@ -132,8 +201,11 @@
     const prov = provByHex.get(hex);
     if (prov) {
       const pol = polityById.get(prov.pid);
+      const b = prov.buildings || {};
       return 'Гекс ' + col + ':' + row + ' · ' + esc(prov.name) + ' (' + esc(pol ? pol.name : '?') + ', ' +
-        (prov.capital ? 'столица' : 'колония') + ') · население ' + fmt(prov.pop);
+        (prov.capital ? 'столица' : 'колония') + ') · население ' + fmt(prov.pop) +
+        ' · недра ' + (prov.rich == null ? 1 : prov.rich) + ' · фермы ' + (b.farm || 0) + ' · шахты ' + (b.mine || 0) +
+        ' · энергия ' + (b.plant || 0) + ' · мастерские ' + (b.works || 0);
     }
     const ruin = ruinByHex.get(hex);
     if (ruin) return 'Гекс ' + col + ':' + row + ' · руины «' + esc(ruin.name) + '»' + (ruin.polity ? ', бывшая держава: ' + esc(ruin.polity) : '');
@@ -142,8 +214,8 @@
     return 'Гекс ' + col + ':' + row + ' · пусто';
   }
 
-  canvas.addEventListener('mousemove', (ev) => {
-    if (!cells) return;
+  function hexAt(ev) {
+    if (!cells || !draw.base) return -1;
     const rect = canvas.getBoundingClientRect();
     const x = ev.clientX - rect.left, y = ev.clientY - rect.top;
     let best = -1, bestD = Infinity;
@@ -154,17 +226,77 @@
       const d = (cx - x) * (cx - x) + (cy - y) * (cy - y);
       if (d < bestD && d <= r2 * r2) { bestD = d; best = i; }
     }
-    const hex = best >= 0 ? cells[best].hex : -1;
-    if (hex !== hoverHex) {
-      hoverHex = hex;
+    return best >= 0 ? cells[best].hex : -1;
+  }
+
+  function setHover(hex) {
+    if (hex === hoverHex) return;
+    hoverHex = hex;
+    draw();
+    if (hex >= 0) infoEl.innerHTML = describeHex(hex);
+    else infoEl.textContent = HINT;
+  }
+
+  const drag = { on: false, moved: false, wasDrag: false, x: 0, y: 0 };
+
+  canvas.addEventListener('mousemove', (ev) => {
+    if (drag.on) return;
+    setHover(hexAt(ev));
+  });
+  window.addEventListener('mousemove', (ev) => {
+    if (!drag.on) return;
+    const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
+    if (!drag.moved && Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+    if (drag.moved && cam.zoom > MIN_ZOOM && draw.base) {
+      const k = draw.base.bs * cam.zoom;
+      cam.fx -= dx / k;
+      cam.fy -= dy / k;
+      drag.x = ev.clientX;
+      drag.y = ev.clientY;
+      clampFocus();
       draw();
-      if (hex >= 0) infoEl.innerHTML = describeHex(hex);
-      else infoEl.textContent = 'Наведите/кликните на гекс — появится информация.';
     }
   });
-  canvas.addEventListener('click', () => {
-    if (hoverHex >= 0) infoEl.innerHTML = describeHex(hoverHex);
+  canvas.addEventListener('mousedown', (ev) => {
+    if (ev.button !== 0) return;
+    drag.on = true;
+    drag.moved = false;
+    drag.wasDrag = false;
+    drag.x = ev.clientX;
+    drag.y = ev.clientY;
+    canvas.classList.add('dragging');
   });
+  window.addEventListener('mouseup', () => {
+    if (!drag.on) return;
+    drag.on = false;
+    drag.wasDrag = drag.moved;
+    canvas.classList.remove('dragging');
+  });
+  canvas.addEventListener('mouseleave', () => {
+    if (drag.on) return;
+    setHover(-1);
+  });
+  canvas.addEventListener('click', (ev) => {
+    if (drag.wasDrag) { drag.wasDrag = false; return; }
+    const hex = hexAt(ev);
+    if (hex < 0) return;
+    setHover(hex);
+    const prov = provByHex.get(hex);
+    if (prov) setSelected(prov.pid);
+  });
+  canvas.addEventListener('wheel', (ev) => {
+    if (!draw.base) return;
+    ev.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    zoomAt(ev.clientX - rect.left, ev.clientY - rect.top, ev.deltaY < 0 ? 1.25 : 0.8);
+  }, { passive: false });
+
+  const zoomInEl = document.getElementById('lwZoomIn');
+  const zoomOutEl = document.getElementById('lwZoomOut');
+  const zoomResetEl = document.getElementById('lwZoomReset');
+  if (zoomInEl) zoomInEl.addEventListener('click', () => { if (draw.base) zoomAt(draw.base.W / 2, draw.base.H / 2, 1.4); });
+  if (zoomOutEl) zoomOutEl.addEventListener('click', () => { if (draw.base) zoomAt(draw.base.W / 2, draw.base.H / 2, 1 / 1.4); });
+  if (zoomResetEl) zoomResetEl.addEventListener('click', resetView);
 
   function renderSide() {
     const c = V.counts, st = V.stats || {};
@@ -199,6 +331,9 @@
         ' · правитель: ' + esc(p.ruler) + (p.dynasty ? ' (' + esc(p.dynasty) + ')' : '') + '</div>' +
         '<div class="k">провинций ' + p.provinces + ' · население ' + fmt(p.pop) + ' · казна ' + fmt(p.treasury) +
         ' · армия ' + fmt(p.military) + '</div>' +
+        '<div class="m">склад: еда ' + fmt(p.stock && p.stock.food) + ' · материалы ' + fmt(p.stock && p.stock.materials) +
+        ' · энергия ' + fmt(p.stock && p.stock.energy) + ' · товары ' + fmt(p.stock && p.stock.goods) + '</div>' +
+        (deficitOf(p) ? '<div class="m lw-def">дефицит: ' + deficitOf(p) + '</div>' : '') +
         '<div class="m">стабильность ' + pct(p.stability) + ' · легитимность ' + pct(p.legitimacy) +
         ' · налог ' + p.taxRate + '% · технологий ' + p.techs + '</div>' +
         '</div>');
@@ -230,6 +365,21 @@
     return '<div class="lw-stat"><b>' + value + '</b><span>' + esc(label) + '</span></div>';
   }
 
+  const RES_NAMES = [['food', 'еда'], ['materials', 'материалы'], ['energy', 'энергия'], ['goods', 'товары']];
+  function deficitOf(p) {
+    const sh = p.shortage || {};
+    const out = [];
+    for (const r of RES_NAMES) if ((sh[r[0]] || 0) >= 5) out.push(r[1] + ' ' + sh[r[0]] + '%');
+    return out.join(' · ');
+  }
+
+  function setSelected(id) {
+    if (selectedId === id) return;
+    selectedId = id;
+    renderSide();
+    draw();
+  }
+
   function selectPolity(id) {
     selectedId = selectedId === id ? null : id;
     renderSide();
@@ -250,13 +400,17 @@
   let resizeTimer = 0;
   window.addEventListener('resize', () => {
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(draw, 80);
+    resizeTimer = setTimeout(resetView, 80);
   });
 
   window.__living = {
     view: V,
     selectPolity,
+    zoomAt,
+    resetView,
     get selectedId() { return selectedId; },
+    get camera() { return { zoom: cam.zoom, fx: cam.fx, fy: cam.fy }; },
+    get hoverHex() { return hoverHex; },
     redraw: draw
   };
 })();

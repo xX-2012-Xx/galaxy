@@ -19,7 +19,11 @@
   @media (max-width: 980px) { #lwLayout { grid-template-columns: 1fr; height: auto; } #lwSide { max-height: none !important; } }
   #lwMapWrap { position: relative; background: #070b16; border: 1px solid #1b2740; border-radius: 10px; overflow: hidden; min-height: 420px; }
   #lwMap { display: block; width: 100%; height: 100%; min-height: 420px; cursor: crosshair; }
+  #lwMap.dragging { cursor: grabbing; }
   #lwInfo { position: absolute; left: 10px; bottom: 10px; max-width: 70%; background: #081020e6; border: 1px solid #26375a; border-radius: 8px; padding: 7px 10px; font-size: 12.5px; color: #b9c9e0; pointer-events: none; }
+  #lwZoom { position: absolute; top: 10px; right: 10px; display: flex; gap: 4px; }
+  #lwZoom button { width: 30px; height: 30px; padding: 0; color: #dbe6f5; background: #0a1223e6; border: 1px solid #26375a; border-radius: 8px; font: 700 16px/1 system-ui, sans-serif; cursor: pointer; }
+  #lwZoom button:hover { border-color: #56d8ff; color: #56d8ff; }
   #lwLegend { display: flex; flex-wrap: wrap; gap: 10px 16px; padding: 8px 14px; font-size: 12px; color: #8ea3c2; border-top: 1px solid #142038; }
   .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
   #lwSide { overflow: auto; padding-right: 4px; max-height: 100%; }
@@ -35,6 +39,7 @@
   .lw-card .t { font-weight: 700; }
   .lw-card .m { font-size: 12px; color: #8ea3c2; }
   .lw-card .k { font-size: 12px; color: #b9c9e0; margin-top: 3px; }
+  .lw-card .lw-def { color: #ff9a6b; }
   .lw-tag { display: inline-block; font-size: 10.5px; padding: 1px 5px; border-radius: 4px; background: #1a2a46; color: #b8cceb; margin-left: 5px; }
   .lw-tag.war { background: #4a1a1a; color: #ff9d9d; }
   .lw-war { background: #140d0d; border: 1px solid #3b1f1f; border-radius: 8px; padding: 7px 9px; margin-bottom: 6px; font-size: 12.5px; }
@@ -53,9 +58,15 @@
 <main id="lwLayout">
   <section id="lwMapWrap">
     <canvas id="lwMap"></canvas>
-    <div id="lwInfo">Наведите/кликните на гекс — появится информация. Клик по державе справа подсветит её провинции.</div>
+    <div id="lwZoom">
+      <button id="lwZoomIn" type="button" title="Приблизить" aria-label="Приблизить">+</button>
+      <button id="lwZoomOut" type="button" title="Отдалить" aria-label="Отдалить">−</button>
+      <button id="lwZoomReset" type="button" title="Сбросить масштаб" aria-label="Сбросить масштаб">⟲</button>
+    </div>
+    <div id="lwInfo">Наведите/кликните на гекс — появится информация. Колесо — масштаб, клик — выбрать державу; при приближении карту можно тащить мышью.</div>
     <div id="lwLegend">
       <span><span class="dot" style="background:#56d8ff"></span>провинции держав (цвет державы)</span>
+      <span><span class="dot" style="background:#fff"></span>столицы</span>
       <span><span class="dot" style="background:#16324a"></span>свободный фронтир</span>
       <span><span class="dot" style="background:#5a4a3a"></span>руины</span>
       <span>Данные: <code>js/living-data.js</code> (read-only)</span>

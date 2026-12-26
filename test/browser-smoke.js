@@ -316,13 +316,56 @@ async function main() {
         ['данные и API загружены', '!!(window.LIVING_WORLD && window.__living && window.LIVING_WORLD.polities.length > 0)'],
         ['карточки держав отрисованы', 'document.querySelectorAll("#lwSide .lw-card").length === window.LIVING_WORLD.polities.length'],
         ['канвас карты нарисован (не пустой)', '(() => { const c = document.getElementById("lwMap"); if (!c || c.width < 50) return false; const g = c.getContext("2d"); const d = g.getImageData((c.width / 2) | 0, (c.height / 2) | 0, 1, 1).data; return (d[0] + d[1] + d[2] + d[3]) > 0; })()'],
-        ['Хроника и войны отрисованы', 'document.querySelectorAll("#lwSide .lw-ev").length > 0 && document.getElementById("lwSide").innerHTML.indexOf("Войны и договоры") >= 0']
+        ['Хроника и войны отрисованы', 'document.querySelectorAll("#lwSide .lw-ev").length > 0 && document.getElementById("lwSide").innerHTML.indexOf("Войны и договоры") >= 0'],
+        ['столицы есть в данных', 'window.LIVING_WORLD.provinces.some((p) => p.capital)']
       ], [
         ['клик по карточке державы подсвечивает её', `(() => {
           const card = document.querySelector('#lwSide .lw-card');
           if (!card) return false;
           card.click();
           return true;
+        })()`],
+        ['колесо мыши приближает карту', `(() => {
+          const c = document.getElementById('lwMap');
+          const r = c.getBoundingClientRect();
+          c.dispatchEvent(new WheelEvent('wheel', { deltaY: -120, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true }));
+          return window.__living.camera.zoom > 1;
+        })()`],
+        ['кнопка «⟲» сбрасывает масштаб', `(() => {
+          const b = document.getElementById('lwZoomReset');
+          if (!b) return false;
+          b.click();
+          return window.__living.camera.zoom === 1 && window.__living.selectedId !== null;
+        })()`],
+        ['кнопка «+» приближает карту', `(() => {
+          const b = document.getElementById('lwZoomIn');
+          if (!b) return false;
+          b.click();
+          return window.__living.camera.zoom > 1;
+        })()`],
+        ['перетаскивание сдвигает приближённую карту', `(() => {
+          const c = document.getElementById('lwMap');
+          const r = c.getBoundingClientRect();
+          const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+          const before = window.__living.camera;
+          c.dispatchEvent(new MouseEvent('mousedown', { button: 0, clientX: cx, clientY: cy, bubbles: true }));
+          window.dispatchEvent(new MouseEvent('mousemove', { clientX: cx + 30, clientY: cy + 20, bubbles: true }));
+          window.dispatchEvent(new MouseEvent('mouseup', { clientX: cx + 30, clientY: cy + 20, bubbles: true }));
+          const after = window.__living.camera;
+          return after.fx !== before.fx || after.fy !== before.fy;
+        })()`],
+        ['клик после перетаскивания не меняет выбор', `(() => {
+          const c = document.getElementById('lwMap');
+          const r = c.getBoundingClientRect();
+          const sel = window.__living.selectedId;
+          c.dispatchEvent(new MouseEvent('click', { button: 0, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true }));
+          return window.__living.selectedId === sel && window.__living.camera.zoom > 1;
+        })()`],
+        ['кнопка «⟲» снова сбрасывает масштаб', `(() => {
+          const b = document.getElementById('lwZoomReset');
+          if (!b) return false;
+          b.click();
+          return window.__living.camera.zoom === 1;
         })()`]
       ]);
     await scenario('экран племени (клик «Племя · прототип»)',
